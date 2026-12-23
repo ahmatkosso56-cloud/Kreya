@@ -275,6 +275,40 @@ const scenarios = {
     assert.equal((await registerFor(ana, publicLive.id)).status, 200);
     assert.equal((await expectStatus(200, `/v1/shops/${slug}`, { token: ana.token })).shop.lives[0].isRegistered, true);
   },
+  async 'recherche globale : créateurs, communautés et lives, sans accents'() {
+    const creator = await register('creator', 'aïssatou');
+    const viewer = await register('client', 'lectrice');
+    await expectStatus(200, '/v1/creator/shop', { token: creator.token });
+    const word = `Élégance${counter += 1}`;
+    const folded = word.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const group = (await expectStatus(201, '/v1/groups', { method: 'POST', token: creator.token, body: { name: `Club ${word}`, description: 'Un groupe public pour la recherche.', visibility: 'public' } })).group;
+    await expectStatus(201, '/v1/groups', { method: 'POST', token: creator.token, body: { name: `Cercle secret ${word}`, description: 'Un groupe privé pour la recherche.', visibility: 'private' } });
+    const live = (await createLive(creator, { title: `Atelier ${word}` })).data.live;
+    assert.equal((await createLive(creator, { title: `Réservé ${word}`, communityId: group.id })).status, 201);
+    await sql`INSERT INTO products (id, creator_id, title, description, price, status) VALUES (${`search-${Date.now()}`}, ${creator.id}, ${`Guide ${word}`}, 'Un produit pour la recherche.', 2000, 'published')`;
+
+    // Sans compte, sans accents et en minuscules.
+    const found = await expectStatus(200, `/v1/search?q=${encodeURIComponent(folded)}`);
+    assert.deepEqual(found.groups.map((item) => item.id), [group.id], 'le groupe privé n’apparaît pas');
+    assert.equal(found.groups[0].ownerName, creator.name);
+    assert.deepEqual(found.lives.map((item) => item.id), [live.id], 'le live réservé à la communauté n’apparaît pas');
+    const byName = await expectStatus(200, `/v1/search?q=${encodeURIComponent('AISSATOU')}`);
+    assert.ok(byName.creators.some((item) => item.userId === creator.id && item.contentCount === 1), 'le créateur est trouvé sans accent');
+    const catalog = await expectStatus(200, `/v1/catalog?q=${encodeURIComponent(folded)}`);
+    assert.deepEqual(catalog.items.map((item) => item.title), [`Guide ${word}`], 'le catalogue ignore aussi les accents');
+
+    // Les caractères spéciaux ne servent pas de joker, et une seule lettre ne cherche rien.
+    assert.deepEqual(await expectStatus(200, `/v1/search?q=${encodeURIComponent('%%')}`), { creators: [], groups: [], lives: [] });
+    assert.equal((await expectStatus(200, `/v1/catalog?q=${encodeURIComponent('_%')}`)).items.length, 0);
+    assert.deepEqual(await expectStatus(200, '/v1/search?q=a'), { creators: [], groups: [], lives: [] });
+
+    // Une personne bloquée disparaît des résultats.
+    await expectStatus(200, '/v1/user-blocks', { method: 'POST', token: viewer.token, body: { userId: creator.id, blocked: true } });
+    const hidden = await expectStatus(200, `/v1/search?q=${encodeURIComponent(folded)}`, { token: viewer.token });
+    assert.equal(hidden.groups.length, 0);
+    assert.equal(hidden.lives.length, 0);
+    assert.ok(!(await expectStatus(200, '/v1/search?q=aissatou', { token: viewer.token })).creators.some((item) => item.userId === creator.id));
+  },
 };
 
 let failed = 0;

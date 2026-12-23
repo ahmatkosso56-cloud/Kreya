@@ -1,6 +1,7 @@
 import { database } from '@/server/database';
 import { ApiError } from '@/server/http';
 import { notRestricted } from '@/server/moderation';
+import { foldPattern, foldSql } from '@/server/search-text';
 import type { CatalogItem, CatalogItemType, CatalogPage, CatalogSort } from '@/types/catalog';
 
 type CatalogRow = {
@@ -43,7 +44,7 @@ export async function searchCatalog(searchParams: URLSearchParams): Promise<Cata
     recent: 'created_at DESC', popular: 'popularity DESC, created_at DESC',
     'price-asc': 'price ASC, created_at DESC', 'price-desc': 'price DESC, created_at DESC',
   };
-  const pattern = `%${query}%`;
+  const pattern = foldPattern(query);
   const visibleReview = notRestricted('review', 'r.id');
   const sql = `
     WITH catalog AS (
@@ -67,7 +68,7 @@ export async function searchCatalog(searchParams: URLSearchParams): Promise<Cata
       WHERE c.status = 'published' AND u.status = 'active' AND ${notRestricted('course', 'c.id')}
     )
     SELECT *, COUNT(*) OVER() AS total_count FROM catalog
-    WHERE ($1 = '' OR title ILIKE $2 OR description ILIKE $2 OR creator_name ILIKE $2)
+    WHERE ($1 = '' OR ${foldSql('title')} LIKE $2 OR ${foldSql('description')} LIKE $2 OR ${foldSql('creator_name')} LIKE $2)
       AND ($3 = 'all' OR item_type = $3)
       AND ($4 = 'all' OR category = $4)
       AND ($5 = false OR price = 0)

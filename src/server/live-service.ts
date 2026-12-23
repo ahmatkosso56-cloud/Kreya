@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { database } from '@/server/database';
 import { ApiError } from '@/server/http';
 import { notifyUser, notifyUsers } from '@/server/notification-service';
+import { foldSql } from '@/server/search-text';
 import type { CreatorLive, LiveEvent, LiveInput, LiveMeeting, LivePhase } from '@/types/live';
 
 const MINUTE = 60_000;
@@ -256,6 +257,19 @@ export async function listLives(viewerId: string | null, scope: 'upcoming' | 're
        AND (le.community_id IS NULL OR (g.status = 'active' AND (g.owner_id = $1 OR EXISTS (SELECT 1 FROM community_members m WHERE m.group_id = le.community_id AND m.user_id = $1))))
      ORDER BY le.starts_at LIMIT 100`,
     [viewerId],
+  ) as LiveRow[];
+  return rows.map((row) => mapLive(row, viewerId));
+}
+
+/** Recherche : prochains lives publics dont le titre, la description ou l’animateur correspond. */
+export async function searchPublicLives(viewerId: string | null, pattern: string, limit = 6) {
+  const rows = await database().query(
+    `${liveSelect} WHERE le.status = 'published' AND u.status = 'active' AND le.community_id IS NULL
+       AND le.starts_at + le.duration_minutes * interval '1 minute' > now()
+       AND (${foldSql('le.title')} LIKE $2 OR ${foldSql('le.description')} LIKE $2 OR ${foldSql('u.name')} LIKE $2)
+       AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $1 AND b.blocked_id = le.creator_id)
+     ORDER BY le.starts_at LIMIT ${Math.min(limit, 20)}`,
+    [viewerId, pattern],
   ) as LiveRow[];
   return rows.map((row) => mapLive(row, viewerId));
 }

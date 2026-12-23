@@ -129,7 +129,7 @@ export default function ClientHomeScreen() {
             }}>
             <Text style={{ fontSize: 18 }}>⌕</Text>
             <Text selectable style={{ color: palette.muted, fontSize: 15 }}>
-              Rechercher une formation, un ebook…
+              Rechercher une formation, un créateur, une communauté…
             </Text>
           </Pressable>
         </Link>

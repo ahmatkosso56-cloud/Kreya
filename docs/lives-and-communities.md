@@ -70,6 +70,14 @@ En tapant « @ » dans un message, une modification ou un commentaire, l’app p
 - **Classement** : 7 jours, 30 jours ou depuis le début ; visible de tous dans un groupe public, des membres seulement dans un groupe privé. `GET /v1/groups/:id/leaderboard?period=7d|30d|all`.
 - **Épingler** : le propriétaire et les modérateurs épinglent jusqu’à 3 publications (`PATCH /v1/groups/:id/posts/:postId` avec `{ pinned }`).
 
+## Recherche globale
+
+L’onglet « Explorer » cherche partout. Au-dessus des formations et produits (`GET /v1/catalog`), il affiche les **créateurs**, les **communautés publiques** et les **prochains lives publics** qui correspondent (`GET /v1/search?q=`, `src/server/search-service.ts`, composant `GlobalSearchResults`).
+
+- Ouvert sans compte, à partir de 2 lettres, 6 résultats au plus par type.
+- **Sans accents ni majuscules** (`src/server/search-text.ts`) : « aicha » trouve « Aïcha », « elegance » trouve « Élégance ». La recherche du catalogue suit la même règle. `%`, `_` et `\` sont échappés : ils ne servent pas de jokers.
+- Jamais de groupe privé, de live réservé à une communauté ni de contenu restreint par la modération. Les personnes que j’ai bloquées n’apparaissent pas.
+
 ## Tests
 
 `node tests/run.mjs lives-community` et `node tests/run.mjs community-discord` rejouent ces scénarios sur la base en mémoire.

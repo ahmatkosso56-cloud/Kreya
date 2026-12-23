@@ -21,3 +21,7 @@ export type CatalogItem = {
 };
 
 export type CatalogPage = { items: CatalogItem[]; total: number; hasMore: boolean };
+
+/** Recherche globale : créateurs, communautés et lives, en plus du catalogue. */
+export type SearchCreator = { userId: string; name: string; slug: string; bio: string; avatarUrl: string | null; verified: boolean; contentCount: number };
+export type SearchGroup = { id: string; name: string; description: string; accent: string; memberCount: number; ownerName: string };

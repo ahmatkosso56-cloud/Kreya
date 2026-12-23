@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
+import { GlobalSearchResults } from '@/components/global-search-results';
 import { ProductCard } from '@/components/product-card';
 import { palette } from '@/constants/kreya-theme';
 import { productCategories } from '@/data/product-categories';
@@ -30,9 +31,9 @@ export default function MarketplaceScreen() {
     <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: palette.canvas }} contentContainerStyle={{ padding: 20, gap: 20, paddingBottom: 40 }}>
       <View style={{ gap: 6 }}>
         <Text selectable style={{ color: palette.ink, fontSize: 30, fontWeight: '800' }}>Trouve ton prochain déclic</Text>
-        <Text selectable style={{ color: palette.muted, fontSize: 15, lineHeight: 22 }}>Produits numériques et formations créés pour avancer vraiment.</Text>
+        <Text selectable style={{ color: palette.muted, fontSize: 15, lineHeight: 22 }}>Formations, produits, créateurs, communautés et lives pour avancer vraiment.</Text>
       </View>
-      <TextInput accessibilityLabel="Rechercher dans la marketplace" value={query} onChangeText={setQuery} placeholder="Titre, description ou créateur" placeholderTextColor="#8A958F" returnKeyType="search" style={{ minHeight: 54, borderRadius: 18, borderCurve: 'continuous', borderWidth: 1, borderColor: palette.line, backgroundColor: palette.white, color: palette.ink, paddingHorizontal: 16, fontSize: 15 }} />
+      <TextInput accessibilityLabel="Rechercher sur Kreya" value={query} onChangeText={setQuery} placeholder="Formation, créateur, communauté, live…" placeholderTextColor="#8A958F" returnKeyType="search" style={{ minHeight: 54, borderRadius: 18, borderCurve: 'continuous', borderWidth: 1, borderColor: palette.line, backgroundColor: palette.white, color: palette.ink, paddingHorizontal: 16, fontSize: 15 }} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {([['all', 'Tout'], ['product', 'Produits'], ['course', 'Formations']] as const).map(([value, label]) => <FilterChip key={value} label={label} selected={type === value} onPress={() => { setType(value); if (value === 'course') setCategory('all'); }} />)}
       </ScrollView>
@@ -42,6 +43,7 @@ export default function MarketplaceScreen() {
         <FilterChip label="Mes favoris" selected={favoritesOnly} onPress={() => setFavoritesOnly((value) => !value)} />
         {([['recent', 'Récents'], ['popular', 'Populaires'], ['price-asc', 'Prix ↑'], ['price-desc', 'Prix ↓']] as const).map(([value, label]) => <FilterChip key={value} label={label} selected={sort === value} onPress={() => setSort(value)} />)}
       </ScrollView>
+      {type === 'all' && !favoritesOnly ? <GlobalSearchResults query={query} /> : null}
       <Text selectable style={{ color: palette.muted, fontSize: 13, fontWeight: '700' }}>{count} RÉSULTAT{count === 1 ? '' : 'S'}</Text>
       {error ? <View style={{ padding: 22, borderRadius: 20, backgroundColor: '#FDE8E5', gap: 10 }}><Text selectable accessibilityRole="alert" style={{ textAlign: 'center', color: palette.danger, fontWeight: '800' }}>{error}</Text><Pressable accessibilityRole="button" onPress={retry}><Text style={{ textAlign: 'center', color: palette.ink, fontWeight: '900' }}>Réessayer</Text></Pressable></View> : null}
       <View style={{ gap: 16 }}>

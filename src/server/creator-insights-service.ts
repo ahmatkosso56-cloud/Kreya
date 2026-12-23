@@ -1,6 +1,6 @@
 import { database } from '@/server/database';
 import { ApiError } from '@/server/http';
-import type { CreatorCustomer, CreatorTrophy } from '@/types/creator-insights';
+import type { CreatorCustomer, CreatorOnboarding, CreatorTrophy } from '@/types/creator-insights';
 
 const MAX_CUSTOMERS = 2000;
 
@@ -104,4 +104,33 @@ export async function getCreatorTrophies(userId: string, role: string | undefine
     current: Math.min(metrics[metric], milestone.target),
     achieved: metrics[metric] >= milestone.target,
   }));
+}
+
+/** Premiers pas d’un créateur : ce qu’il a déjà fait pour lancer sa boutique. */
+export async function getCreatorOnboarding(userId: string, role: string | undefined): Promise<CreatorOnboarding> {
+  requireCreator(role);
+  const rows = await database().query(
+    `SELECT
+       (SELECT slug FROM creator_profiles WHERE user_id = $1) AS shop_slug,
+       COALESCE((SELECT char_length(trim(bio)) >= 20 FROM creator_profiles WHERE user_id = $1), false) AS has_profile,
+       (EXISTS (SELECT 1 FROM products WHERE creator_id = $1 AND status = 'published')
+         OR EXISTS (SELECT 1 FROM courses WHERE creator_id = $1 AND status = 'published')) AS has_content,
+       EXISTS (SELECT 1 FROM community_groups WHERE owner_id = $1 AND status = 'active') AS has_community,
+       EXISTS (SELECT 1 FROM live_events WHERE creator_id = $1 AND status = 'published') AS has_live,
+       (EXISTS (SELECT 1 FROM payments WHERE creator_id = $1 AND status = 'succeeded')
+         OR EXISTS (SELECT 1 FROM library_items li JOIN products p ON p.id = li.product_id WHERE p.creator_id = $1 AND li.user_id <> $1)
+         OR EXISTS (SELECT 1 FROM course_enrollments e JOIN courses c ON c.id = e.course_id WHERE c.creator_id = $1 AND e.user_id <> $1)) AS has_customer`,
+    [userId],
+  ) as { shop_slug: string | null; has_profile: boolean; has_content: boolean; has_community: boolean; has_live: boolean; has_customer: boolean }[];
+  const row = rows[0];
+  return {
+    shopSlug: row?.shop_slug ?? null,
+    steps: [
+      { id: 'profile', done: Boolean(row?.has_profile) },
+      { id: 'content', done: Boolean(row?.has_content) },
+      { id: 'community', done: Boolean(row?.has_community) },
+      { id: 'live', done: Boolean(row?.has_live) },
+      { id: 'sale', done: Boolean(row?.has_customer) },
+    ],
+  };
 }

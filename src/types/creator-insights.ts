@@ -19,3 +19,7 @@ export type CreatorTrophy = {
   target: number;
   achieved: boolean;
 };
+
+export type OnboardingStepId = 'profile' | 'content' | 'community' | 'live' | 'sale';
+export type OnboardingStep = { id: OnboardingStepId; done: boolean };
+export type CreatorOnboarding = { steps: OnboardingStep[]; shopSlug: string | null };

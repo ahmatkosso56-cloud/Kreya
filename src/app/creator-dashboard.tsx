@@ -2,6 +2,7 @@ import { Link, router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
+import { CreatorOnboardingCard } from '@/components/creator-onboarding';
 import { CreatorTrophies } from '@/components/creator-trophies';
 import { MessagesHeaderButton } from '@/components/message-button';
 import { SectionHeading } from '@/components/section-heading';
@@ -88,6 +89,8 @@ export default function CreatorDashboardScreen() {
         </Link>
         </View>
       </View>
+
+      {user ? <CreatorOnboardingCard userId={user.id} refreshKey={refreshKey} /> : null}
 
       <View
         style={{

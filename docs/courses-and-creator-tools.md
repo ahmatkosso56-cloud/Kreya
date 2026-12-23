@@ -65,6 +65,10 @@ Routes : `GET|PUT /v1/lessons/:id/quiz` (`{ questions: [{ prompt, options, corre
 
 - `GET /v1/creator/trophies` calcule 9 paliers à partir des données existantes (ventes, clients, contenus publiés, avis, apprenants certifiés). Rien n’est stocké : ajouter un palier revient à l’ajouter à la liste `milestones` de `src/server/creator-insights-service.ts`.
 
+## Premiers pas du créateur
+
+Sur le tableau de bord, la carte « Tes premiers pas » guide un nouveau créateur en 5 étapes : écrire sa bio (20 caractères au moins), publier un produit ou une formation, ouvrir une communauté, programmer un live, puis trouver un premier client. Chaque étape se coche toute seule d'après les données réelles (`GET /v1/creator/onboarding`). La prochaine étape est mise en avant ; la dernière partage le lien de la boutique. Le créateur peut masquer la carte (réglage gardé sur l'appareil), et elle disparaît quand tout est fait.
+
 ## Boutique publique
 
 La page `/shop/<lien>` est la vitrine que le créateur partage. Elle est ouverte à tous, sans compte, et chargée par `GET /v1/shops/:slug` (`getPublicShop` dans `src/server/creator-shop-service.ts`).

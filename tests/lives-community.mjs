@@ -367,6 +367,29 @@ const scenarios = {
     assert.equal((await expectStatus(200, `/v1/groups/${group.id}`, { token: buyer.token })).group.myRole, null, 'le remboursement retire le membre');
     await expectCode('PREMIUM_ACCESS_REQUIRED', `/v1/groups/${group.id}/join`, { method: 'POST', token: buyer.token });
   },
+
+  async 'premiers pas du créateur : chaque étape se coche toute seule'() {
+    const creator = await register('creator', 'debutante');
+    const client = await register('client', 'premiere');
+    const state = async () => Object.fromEntries((await expectStatus(200, '/v1/creator/onboarding', { token: creator.token })).steps.map((step) => [step.id, step.done]));
+    await expectStatus(403, '/v1/creator/onboarding', { token: client.token });
+    const start = await expectStatus(200, '/v1/creator/onboarding', { token: creator.token });
+    assert.ok(start.shopSlug, 'la boutique a un lien à partager');
+    assert.deepEqual(await state(), { profile: false, content: false, community: false, live: false, sale: false });
+
+    await sql`UPDATE creator_profiles SET bio = 'Court' WHERE user_id = ${creator.id}`;
+    assert.equal((await state()).profile, false, 'une bio trop courte ne compte pas');
+    await sql`UPDATE creator_profiles SET bio = 'Je partage mes astuces pour vendre en ligne depuis Dakar.' WHERE user_id = ${creator.id}`;
+    const productId = `onboarding-${Date.now()}`;
+    await sql`INSERT INTO products (id, creator_id, title, description, price, status) VALUES (${productId}, ${creator.id}, 'Brouillon', 'Pas encore publié.', 1000, 'draft')`;
+    assert.equal((await state()).content, false, 'un brouillon ne compte pas');
+    await sql`UPDATE products SET status = 'published' WHERE id = ${productId}`;
+    await expectStatus(201, '/v1/groups', { method: 'POST', token: creator.token, body: { name: 'Mes clientes', description: 'On échange chaque semaine sur nos ventes.', visibility: 'public' } });
+    assert.equal((await createLive(creator)).status, 201);
+    assert.deepEqual(await state(), { profile: true, content: true, community: true, live: true, sale: false });
+    await sql`INSERT INTO library_items (user_id, product_id) VALUES (${client.id}, ${productId})`;
+    assert.equal((await state()).sale, true);
+  },
 };
 
 let failed = 0;

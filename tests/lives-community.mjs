@@ -233,6 +233,48 @@ const scenarios = {
     const view = (await expectStatus(200, '/v1/groups', { token: alice.token })).groups.find((item) => item.id === group.id);
     assert.equal(view.posts[0].pinned, true, 'les épinglées passent en tête');
   },
+  async 'boutique publique : chiffres, lives publics, avis et contenus'() {
+    const creator = await register('creator', 'vitrine');
+    const [ana, ben] = [await register('client', 'ana'), await register('client', 'ben')];
+    const slug = (await expectStatus(200, '/v1/creator/shop', { token: creator.token })).profile.slug;
+
+    const productId = `shop-test-${Date.now()}`;
+    await sql`INSERT INTO products (id, creator_id, title, description, price, status) VALUES (${productId}, ${creator.id}, 'Guide du budget', 'Un guide simple pour gérer son budget.', 5000, 'published')`;
+    await sql`INSERT INTO products (id, creator_id, title, description, price, status) VALUES (${`${productId}-brouillon`}, ${creator.id}, 'Brouillon caché', 'Pas encore publié.', 1000, 'draft')`;
+    const [course] = await sql`INSERT INTO courses (creator_id, title, description, price, status) VALUES (${creator.id}, 'Vendre sur WhatsApp', 'Une formation complète pour vendre en ligne.', 15000, 'published') RETURNING id`;
+    const [module] = await sql`INSERT INTO course_modules (course_id, title, position) VALUES (${course.id}, 'Les bases', 0) RETURNING id`;
+    await sql`INSERT INTO course_lessons (module_id, title, position) VALUES (${module.id}, 'Leçon 1', 0), (${module.id}, 'Leçon 2', 1)`;
+    // Ana achète le produit et suit la formation ; Ben ne suit que la formation : 2 clients.
+    await sql`INSERT INTO library_items (user_id, product_id) VALUES (${ana.id}, ${productId})`;
+    await sql`INSERT INTO course_enrollments (user_id, course_id) VALUES (${ana.id}, ${course.id}), (${ben.id}, ${course.id})`;
+    await sql`INSERT INTO reviews (user_id, item_type, item_id, rating, comment) VALUES (${ana.id}, 'product', ${productId}, 5, 'Très clair, je recommande !'), (${ben.id}, 'course', ${course.id}, 4, '')`;
+
+    const group = (await expectStatus(201, '/v1/groups', { method: 'POST', token: creator.token, body: { name: 'Club vitrine', description: 'Un groupe pour tester la vitrine.', visibility: 'public' } })).group;
+    await expectStatus(200, `/v1/groups/${group.id}/join`, { method: 'POST', token: ana.token });
+    const publicLive = (await createLive(creator)).data.live;
+    assert.ok(publicLive?.id, 'live public créé');
+    assert.equal((await createLive(creator, { communityId: group.id })).status, 201, 'live réservé à la communauté');
+
+    const shop = (await expectStatus(200, `/v1/shops/${slug}`)).shop;
+    assert.deepEqual(shop.products.map((item) => item.title), ['Guide du budget'], 'le brouillon reste caché');
+    assert.equal(shop.products[0].buyerCount, 1);
+    assert.deepEqual(shop.products[0].rating, { average: 5, count: 1 });
+    assert.equal(shop.courses[0].lessonCount, 2);
+    assert.equal(shop.courses[0].studentCount, 2);
+    assert.deepEqual(shop.stats, { customers: 2, communityMembers: 1, rating: { average: 4.5, count: 2 } });
+    assert.deepEqual(shop.lives.map((live) => live.id), [publicLive.id], 'seuls les lives publics sont affichés');
+    assert.equal(shop.lives[0].isRegistered, false);
+    assert.equal(shop.groups[0].memberCount, 2, 'même total que la page du groupe (animateur compris)');
+    assert.equal(shop.reviews.length, 1, 'seuls les avis avec un commentaire');
+    assert.equal(shop.reviews[0].firstName, 'Test', 'prénom seulement');
+    assert.equal(shop.reviews[0].itemTitle, 'Guide du budget');
+    assert.ok(!JSON.stringify(shop).includes(ana.email), 'aucun e-mail dans la boutique');
+    assert.ok(Date.parse(shop.memberSince) > 0);
+
+    // Connectée, Ana voit qu’elle est inscrite au live.
+    assert.equal((await registerFor(ana, publicLive.id)).status, 200);
+    assert.equal((await expectStatus(200, `/v1/shops/${slug}`, { token: ana.token })).shop.lives[0].isRegistered, true);
+  },
 };
 
 let failed = 0;

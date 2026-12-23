@@ -94,5 +94,9 @@ export async function seedDemo(api, databaseUrl) {
   // Une vente déjà sécurisée, pour pouvoir essayer un retrait.
   await sql`UPDATE wallet_entries SET available_at = now() - interval '1 minute' WHERE id IN (SELECT id FROM wallet_entries WHERE user_id = ${aicha.user.id} AND kind = 'sale_pending' LIMIT 1)`;
   await call('/v1/reviews', { ...buyer, method: 'PUT', body: { type: 'product', itemId: products[0], rating: 5, comment: 'Très concret, j’ai eu ma première cliente en une semaine.' } });
+  await call('/v1/reviews', { ...buyer, method: 'PUT', body: { type: 'course', itemId: course.id, rating: 4, comment: 'Les vidéos sont courtes et faciles à suivre, même sur mon téléphone.' } });
+  // Une vitrine complète pour Aïcha.
+  const { profile } = await call('/v1/creator/shop', { ...creator, method: 'GET' });
+  await call('/v1/creator/shop', { ...creator, method: 'PUT', body: { ...profile, bio: 'J’aide les créatrices à vendre en ligne depuis leur téléphone : formations courtes, modèles prêts à l’emploi et lives chaque semaine.', instagramUrl: 'https://instagram.com/kreya.demo' } });
   await call('/v1/content-reports', { ...buyer, body: { targetType: 'product', targetId: products[1], reason: 'copyright', details: 'Ces modèles ressemblent à un pack déjà vendu ailleurs.' } });
 }

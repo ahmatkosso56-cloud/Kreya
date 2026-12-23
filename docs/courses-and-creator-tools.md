@@ -27,3 +27,16 @@
 ## Trophées
 
 - `GET /v1/creator/trophies` calcule 9 paliers à partir des données existantes (ventes, clients, contenus publiés, avis, apprenants certifiés). Rien n’est stocké : ajouter un palier revient à l’ajouter à la liste `milestones` de `src/server/creator-insights-service.ts`.
+
+## Boutique publique
+
+La page `/shop/<lien>` est la vitrine que le créateur partage. Elle est ouverte à tous, sans compte, et chargée par `GET /v1/shops/:slug` (`getPublicShop` dans `src/server/creator-shop-service.ts`).
+
+- **En-tête** : photo, nom, badge « Profil vérifié », date d’arrivée sur Kreya, bio, liens et bouton de partage.
+- **Chiffres** : clients différents (produits achetés ou formations suivies, sans le créateur lui-même), membres de ses communautés publiques et note moyenne de ses contenus publiés. Un créateur sans client montre ses lives à venir, et un créateur sans communauté publique montre son nombre de contenus.
+- **Sections**, avec des filtres en haut : prochains lives publics (pas ceux réservés à une communauté, au plus 6), formations (modules, leçons, apprenants, note), produits (couverture, catégorie, ventes, note) et communautés publiques.
+- **Avis** : les 4 derniers avis qui ont un commentaire, avec le **prénom seulement** et le titre du contenu.
+- Si la personne est connectée, l’API lit sa session pour lui dire si elle est déjà inscrite aux lives.
+
+Rien n’affiche l’e-mail d’un client. Les brouillons, les contenus archivés ou restreints par la modération et les groupes privés n’apparaissent pas.
+

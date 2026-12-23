@@ -260,6 +260,17 @@ export async function listLives(viewerId: string | null, scope: 'upcoming' | 're
   return rows.map((row) => mapLive(row, viewerId));
 }
 
+/** Prochains lives publics d’un créateur, pour sa boutique. */
+export async function listCreatorPublicLives(creatorId: string, viewerId: string | null) {
+  const rows = await database().query(
+    `${liveSelect} WHERE le.creator_id = $2 AND le.status = 'published' AND u.status = 'active' AND le.community_id IS NULL
+       AND le.starts_at + le.duration_minutes * interval '1 minute' > now()
+     ORDER BY le.starts_at LIMIT 6`,
+    [viewerId, creatorId],
+  ) as LiveRow[];
+  return rows.map((row) => mapLive(row, viewerId));
+}
+
 /** Agenda d’une communauté : réservé à ses membres. */
 export async function listCommunityLives(viewerId: string, groupId: string) {
   if (!UUID_PATTERN.test(groupId)) throw new ApiError(404, 'GROUP_NOT_FOUND', 'Communauté introuvable.');

@@ -9,6 +9,6 @@ export const creatorShopApi = {
     return (await apiRequest<{ profile: CreatorShopProfile }>('/v1/creator/shop', { method: 'PUT', body: JSON.stringify(profile) })).profile;
   },
   async getPublic(slug: string) {
-    return (await apiRequest<{ shop: CreatorShop }>(`/v1/shops/${encodeURIComponent(slug)}`, { auth: false })).shop;
+    return (await apiRequest<{ shop: CreatorShop }>(`/v1/shops/${encodeURIComponent(slug)}`)).shop;
   },
 };

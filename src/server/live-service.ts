@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { database } from '@/server/database';
 import { ApiError } from '@/server/http';
-import { notifyUser } from '@/server/notification-service';
+import { notifyUser, notifyUsers } from '@/server/notification-service';
 import type { CreatorLive, LiveEvent, LiveInput, LiveMeeting, LivePhase } from '@/types/live';
 
 const MINUTE = 60_000;
@@ -137,7 +137,7 @@ async function requireOwnedLive(userId: string, liveId: string) {
 }
 
 async function notifyMany(userIds: string[], notification: Parameters<typeof notifyUser>[1]) {
-  for (const userId of userIds) await notifyUser(userId, notification).catch(() => undefined);
+  await notifyUsers(userIds, notification).catch((error) => console.error('Notifications non envoyées.', error instanceof Error ? error.message : error));
 }
 
 const registrantIds = async (liveId: string) =>

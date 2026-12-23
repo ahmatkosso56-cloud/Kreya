@@ -1,4 +1,4 @@
-import { Link, useLocalSearchParams, type Href } from 'expo-router';
+import { Link, router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, Text, View } from 'react-native';
 
@@ -19,6 +19,7 @@ import { useStoredState } from '@/hooks/use-stored-state';
 import { useSession } from '@/providers/session-provider';
 import type { CommunityBan, CommunityChannel, CommunityLeaderboard, CommunityMember, CommunityPost, MemberRole } from '@/types/community';
 import { communityApi } from '@/utils/community-api';
+import { setPendingRoute } from '@/utils/home-route';
 import { confirmAction } from '@/utils/confirm';
 import { liveApi } from '@/utils/live-api';
 
@@ -89,7 +90,8 @@ export default function GroupScreen() {
   if (!group) return <StateMessage icon="#" title="Groupe introuvable" message={loadError ?? 'Il a peut-être été supprimé.'} actionLabel="Réessayer" onAction={reload} />;
   const current = group;
   const voices = [...new Set(current.posts.map((post) => post.authorName))];
-  const visibleTabs = canRead ? tabs : tabs.filter((item) => item.value === 'about');
+  // Sans compte : l’agenda (lives réservés aux membres) reste caché.
+  const visibleTabs = canRead ? tabs.filter((item) => user || item.value !== 'agenda') : tabs.filter((item) => item.value === 'about');
   const activeTab = canRead ? tab : 'about';
 
   async function run(action: () => Promise<void>) {
@@ -133,8 +135,24 @@ export default function GroupScreen() {
     onConfirm: () => void run(() => deletePost(current.id, post.id)),
   });
 
+  function signIn() {
+    setPendingRoute({ pathname: '/group/[id]', params: { id: current.id } } as unknown as Href);
+    router.push('/login');
+  }
+
   function joinArea() {
     if (isMember || isOwner) return null;
+    if (!user) {
+      return (
+        <View style={{ padding: 16, gap: 12, borderRadius: 22, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line }}>
+          <Text selectable style={{ color: palette.ink, fontSize: 16, fontWeight: '900', textAlign: 'center' }}>{current.visibility === 'public' ? 'Envie de participer ?' : 'Communauté sur demande'}</Text>
+          <Text selectable style={{ color: palette.muted, textAlign: 'center', lineHeight: 21 }}>{current.visibility === 'public' ? 'Crée ton compte gratuit pour publier, réagir et rejoindre les lives.' : 'Connecte-toi pour demander à rejoindre et découvrir les discussions.'}</Text>
+          <Pressable accessibilityRole="button" onPress={signIn} style={{ minHeight: 52, borderRadius: 16, backgroundColor: palette.coral, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: palette.white, fontSize: 16, fontWeight: '900' }}>Rejoindre la communauté</Text>
+          </Pressable>
+        </View>
+      );
+    }
     if (current.visibility === 'premium') return <Text selectable style={{ padding: 16, borderRadius: 18, backgroundColor: palette.sand, color: palette.muted, textAlign: 'center', lineHeight: 21 }}>L’abonnement aux groupes premium arrive bientôt.</Text>;
     if (current.joinRequested) {
       return (
@@ -219,7 +237,7 @@ export default function GroupScreen() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
             <ShareButton title={current.name} path={`/group/${current.id}`} label="Inviter" />
           </View>
-          {!isOwner ? <Link href={{ pathname: '/report-content', params: { targetType: 'community_group', targetId: current.id, title: current.name } } as Href} asChild><Pressable style={{ padding: 10 }}><Text style={{ textAlign: 'center', color: palette.danger, fontWeight: '800' }}>Signaler ce groupe</Text></Pressable></Link> : null}
+          {user && !isOwner ? <Link href={{ pathname: '/report-content', params: { targetType: 'community_group', targetId: current.id, title: current.name } } as Href} asChild><Pressable style={{ padding: 10 }}><Text style={{ textAlign: 'center', color: palette.danger, fontWeight: '800' }}>Signaler ce groupe</Text></Pressable></Link> : null}
           {isMember && !isOwner ? (
             <Pressable accessibilityRole="button" disabled={isBusy} onPress={() => confirmAction({ title: `Quitter « ${current.name} » ?`, message: current.visibility === 'private' ? 'Il faudra refaire une demande pour revenir.' : undefined, confirmLabel: 'Quitter', onConfirm: () => void run(() => leaveGroup(current.id)) })} style={{ padding: 10 }}>
               <Text style={{ textAlign: 'center', color: palette.muted, fontWeight: '800' }}>Quitter la communauté</Text>

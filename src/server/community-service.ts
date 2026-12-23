@@ -1,7 +1,7 @@
 import { database } from '@/server/database';
 import { ApiError } from '@/server/http';
 import { notRestricted } from '@/server/moderation';
-import { notifyUser } from '@/server/notification-service';
+import { notifyUser, notifyUsers } from '@/server/notification-service';
 import { communityLevels, levelFor } from '@/constants/community-levels';
 import type { CommunityChannel, CommunityComment, CommunityGroup, CommunityLeaderboard, CommunityPost, GroupVisibility, LeaderboardEntry, PostReaction, ReactionEmoji } from '@/types/community';
 
@@ -23,7 +23,7 @@ function groupReactions(rows: ReactionRow[]): PostReaction[] {
   return [...byEmoji].map(([emoji, userIds]) => ({ emoji, userIds }));
 }
 
-async function hydrateGroups(rows: GroupRow[], userId: string): Promise<CommunityGroup[]> {
+async function hydrateGroups(rows: GroupRow[], userId: string | null): Promise<CommunityGroup[]> {
   if (!rows.length) return [];
   const ids = rows.map((row) => row.id);
   const members = await database().query('SELECT group_id, user_id, role FROM community_members WHERE group_id = ANY($1::uuid[])', [ids]) as MemberRow[];
@@ -91,7 +91,8 @@ async function hydrateGroups(rows: GroupRow[], userId: string): Promise<Communit
   }));
 }
 
-export async function listGroups(userId: string) {
+/** Liste des groupes ; sans compte (`userId` nul), seuls les messages des groupes publics sont envoyés. */
+export async function listGroups(userId: string | null) {
   const rows = await database().query(`SELECT id, owner_id, name, description, visibility, accent, created_at FROM community_groups g WHERE status = 'active' AND ${notRestricted('community_group', 'g.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $1 AND b.blocked_id = g.owner_id) ORDER BY created_at DESC`, [userId]) as GroupRow[];
   return hydrateGroups(rows, userId);
 }
@@ -205,9 +206,7 @@ async function announceToMembers(groupId: string, authorId: string, content: str
   const group = await groupInfo(groupId);
   const members = await database()`SELECT user_id FROM community_members WHERE group_id = ${groupId} AND user_id <> ${authorId}` as { user_id: string }[];
   const notification = { title: `📣 Annonce dans ${group.name}`, body: content.slice(0, 140), category: 'community' as const, route: groupRoute(groupId) };
-  for (let index = 0; index < members.length; index += 20) {
-    await Promise.all(members.slice(index, index + 20).map((member) => notifyUser(member.user_id, notification)));
-  }
+  await notifyUsers(members.map((member) => member.user_id), notification);
 }
 
 /** L’auteur modifie le texte de son message. */
@@ -276,7 +275,7 @@ const LEADERBOARD_SIZE = 20;
 const periodDays: Record<CommunityLeaderboard['period'], number | null> = { '7d': 7, '30d': 30, all: null };
 
 /** Classement des membres : publications (2 points), commentaires (1), « j’aime » reçus d’un autre membre (1). */
-export async function getLeaderboard(groupId: string, userId: string, period: CommunityLeaderboard['period']): Promise<CommunityLeaderboard> {
+export async function getLeaderboard(groupId: string, userId: string | null, period: CommunityLeaderboard['period']): Promise<CommunityLeaderboard> {
   if (!/^[0-9a-f-]{36}$/i.test(groupId)) throw new ApiError(404, 'GROUP_NOT_FOUND', 'Groupe introuvable.');
   const groups = await database().query(
     `SELECT g.id FROM community_groups g WHERE g.id = $1 AND g.status = 'active' AND ${notRestricted('community_group', 'g.id')}
@@ -311,7 +310,7 @@ export async function getLeaderboard(groupId: string, userId: string, period: Co
   const mine = ranked.find((entry) => entry.userId === userId);
   const myRow = rows.find((row) => row.user_id === userId);
   const me = mine ?? (myRow
-    ? { userId, name: myRow.name, points: 0, totalPoints: Number(myRow.total_points), level: levelFor(Number(myRow.total_points)).level, rank: 0 }
+    ? { userId: myRow.user_id, name: myRow.name, points: 0, totalPoints: Number(myRow.total_points), level: levelFor(Number(myRow.total_points)).level, rank: 0 }
     : null);
   return { period, entries: ranked.slice(0, LEADERBOARD_SIZE), me, levels: communityLevels };
 }

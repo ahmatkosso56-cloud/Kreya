@@ -15,7 +15,7 @@ import { homeRoute } from '@/utils/home-route';
 import { liveApi } from '@/utils/live-api';
 
 const pillars = [
-  { icon: '#', title: 'Communautés', detail: 'Un espace à toi pour échanger, s’entraider et progresser, avec des niveaux qui récompensent les plus actifs.', background: palette.peach, accent: palette.coral, href: '/choose-role' },
+  { icon: '#', title: 'Communautés', detail: 'Un espace à toi pour échanger, s’entraider et progresser, avec des niveaux qui récompensent les plus actifs.', background: palette.peach, accent: palette.coral, href: '/communities' },
   { icon: '▶', title: 'Formations', detail: 'Des cours vidéo en modules, une progression suivie et un certificat à la fin.', background: palette.greenSoft, accent: palette.green, href: '/marketplace?type=course' },
   { icon: '●', title: 'Lives', detail: 'Ateliers et masterclass en direct, gratuits ou payants, avec rappel et replay.', background: palette.liveSoft, accent: palette.live, href: '/lives' },
   { icon: '✦', title: 'Boutique', detail: 'Ebooks, modèles et ressources numériques livrés dès le paiement.', background: palette.blueSoft, accent: palette.blue, href: '/marketplace?type=product' },

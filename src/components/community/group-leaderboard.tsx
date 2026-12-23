@@ -55,7 +55,8 @@ export function GroupLeaderboard({ groupId, userId }: { groupId: string; userId?
 
   return (
     <View style={{ gap: 16 }}>
-      <View style={{ padding: 18, gap: 10, borderRadius: 24, backgroundColor: palette.green }}>
+      {/* Un visiteur sans compte n’a pas de niveau : on lui montre seulement le classement. */}
+      {userId ? <View style={{ padding: 18, gap: 10, borderRadius: 24, backgroundColor: palette.green }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View>
             <Avatar name={me?.name ?? 'Moi'} size={50} ring={palette.mint} />
@@ -71,7 +72,7 @@ export function GroupLeaderboard({ groupId, userId }: { groupId: string; userId?
           <View style={{ width: `${Math.round(progress * 100)}%`, height: '100%', borderRadius: 99, backgroundColor: palette.yellow }} />
         </View>
         <Text style={{ color: palette.white, fontSize: 12, fontWeight: '800' }}>{nextLevel ? `Encore ${nextLevel.minPoints - (me?.totalPoints ?? 0)} points pour le niveau ${nextLevel.level} · ${nextLevel.name}` : 'Niveau maximum atteint 👑'}</Text>
-      </View>
+      </View> : null}
 
       <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 4, borderRadius: 16, backgroundColor: palette.sand }}>
         {periods.map((item) => (

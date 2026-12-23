@@ -1,9 +1,10 @@
 import { createGroup, listGroups } from '@/server/community-service';
-import { errorResponse, json, options, requireUser } from '@/server/http';
+import { errorResponse, json, optionalUser, options, requireUser } from '@/server/http';
 
 export function OPTIONS(request: Request) { return options(request); }
 export async function GET(request: Request) {
-  try { const user = await requireUser(request); return json(request, { groups: await listGroups(user.id) }); }
+  // Ouvert sans compte : les visiteurs découvrent les communautés avant de s’inscrire.
+  try { const user = await optionalUser(request); return json(request, { groups: await listGroups(user?.id ?? null) }); }
   catch (error) { return errorResponse(request, error); }
 }
 export async function POST(request: Request) {

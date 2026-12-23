@@ -15,8 +15,9 @@ export function useCommunities() {
   const { user } = useSession();
   const key = `kreya.groups.${user?.id ?? 'guest'}`;
   const [groups, setGroups] = useStoredState(key, INITIAL_GROUPS);
+  // Les visiteurs lisent aussi les communautés ; écrire demande un compte.
   const remoteEnabled = communityApi.enabled && Boolean(user);
-  const { isLoading, error, reload } = useRemoteLoad(remoteEnabled ? key : null, () => communityApi.list(), setGroups);
+  const { isLoading, error, reload } = useRemoteLoad(communityApi.enabled ? key : null, () => communityApi.list(), setGroups);
 
   const patchGroup = (groupId: string, update: (group: CommunityGroup) => CommunityGroup) =>
     setGroups((current) => current.map((group) => group.id === groupId ? update(group) : group));

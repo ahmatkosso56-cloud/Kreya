@@ -66,7 +66,7 @@ export async function togglePostReaction(groupId: string, postId: string, userId
 const roleOrder: Record<MemberRole, number> = { owner: 0, moderator: 1, member: 2 };
 
 /** Liste des membres avec leur rôle et leur niveau, visible de ceux qui peuvent lire le groupe. */
-export async function listMembers(groupId: string, userId: string): Promise<CommunityMember[]> {
+export async function listMembers(groupId: string, userId: string | null): Promise<CommunityMember[]> {
   if (!isUuid(groupId)) throw new ApiError(404, 'GROUP_NOT_FOUND', 'Groupe introuvable.');
   const groups = await database().query(
     `SELECT g.owner_id FROM community_groups g WHERE g.id = $1 AND g.status = 'active' AND ${notRestricted('community_group', 'g.id')}

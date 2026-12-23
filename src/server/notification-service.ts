@@ -41,8 +41,22 @@ export async function registerPushToken(userId: string, token: string, platform:
 
 const preferenceByCategory: Partial<Record<NotificationCategory, string>> = { sale: 'sales', community: 'community_activity', course: 'course_reminders' };
 
+type ServerNotification = { title: string; body: string; category: NotificationCategory; route?: string };
+
 /** Notification envoyée par le serveur (vente, retrait, demande d’adhésion…) : centre de notifications + push. */
-export async function notifyUser(userId: string, notification: { title: string; body: string; category: NotificationCategory; route?: string }) {
+export async function notifyUser(userId: string, notification: ServerNotification) {
+  await notifyUsers([userId], notification);
+}
+
+const PUSH_BATCH = 100; // limite d’Expo par requête
+
+/**
+ * Même notification pour plusieurs personnes (annonce, nouveau live…), en une requête :
+ * respecte les préférences de chacun, puis envoie les push par lots.
+ */
+export async function notifyUsers(userIds: string[], notification: ServerNotification) {
+  const ids = [...new Set(userIds)];
+  if (!ids.length) return;
   const sql = database();
   const preference = preferenceByCategory[notification.category];
   const inserted = await sql.query(
@@ -50,14 +64,24 @@ export async function notifyUser(userId: string, notification: { title: string; 
      SELECT u.id, $2, $3, $4, $5
      FROM users u
      LEFT JOIN notification_preferences np ON np.user_id = u.id
-     WHERE u.id = $1 AND u.status = 'active' AND ${preference ? `COALESCE(np.${preference}, true)` : 'true'}
-     RETURNING id`,
-    [userId, notification.title.slice(0, 160), notification.body.slice(0, 1000), notification.category, notification.route ?? null],
-  );
+     WHERE u.id = ANY($1::uuid[]) AND u.status = 'active' AND ${preference ? `COALESCE(np.${preference}, true)` : 'true'}
+     RETURNING user_id`,
+    [ids, notification.title.slice(0, 160), notification.body.slice(0, 1000), notification.category, notification.route ?? null],
+  ) as { user_id: string }[];
   if (!inserted.length) return;
 
-  const tokens = await sql`SELECT token FROM push_tokens WHERE user_id = ${userId} AND active = true ORDER BY updated_at DESC LIMIT 10` as { token: string }[];
-  if (!tokens.length) return;
+  // Au plus 10 appareils par personne, les plus récents.
+  const tokens = await sql.query(
+    `SELECT token FROM (
+       SELECT token, row_number() OVER (PARTITION BY user_id ORDER BY updated_at DESC) AS rank
+       FROM push_tokens WHERE user_id = ANY($1::uuid[]) AND active = true
+     ) recent WHERE rank <= 10`,
+    [inserted.map((row) => row.user_id)],
+  ) as { token: string }[];
+  for (let index = 0; index < tokens.length; index += PUSH_BATCH) await sendPush(tokens.slice(index, index + PUSH_BATCH), notification);
+}
+
+async function sendPush(tokens: { token: string }[], notification: ServerNotification) {
   try {
     const response = await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
@@ -67,7 +91,7 @@ export async function notifyUser(userId: string, notification: { title: string; 
     });
     const result = await response.json() as { data?: { status: string; details?: { error?: string } }[] };
     const expired = tokens.filter((_, index) => result.data?.[index]?.details?.error === 'DeviceNotRegistered').map(({ token }) => token);
-    if (expired.length) await sql.query('UPDATE push_tokens SET active = false WHERE token = ANY($1::text[])', [expired]);
+    if (expired.length) await database().query('UPDATE push_tokens SET active = false WHERE token = ANY($1::text[])', [expired]);
   } catch (error) {
     console.error('Notification push non envoyée.', error instanceof Error ? error.message : error);
   }

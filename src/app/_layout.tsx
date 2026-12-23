@@ -80,6 +80,9 @@ function KreyaStack() {
         <Stack.Screen name="certificate/[id]" options={{ title: 'Certificat' }} />
         <Stack.Screen name="lives" options={{ title: 'Lives' }} />
         <Stack.Screen name="live/[id]" options={{ title: 'Live' }} />
+        <Stack.Screen name="communities" options={{ title: 'Communautés' }} />
+        <Stack.Screen name="group/[id]" options={{ title: 'Communauté' }} />
+        <Stack.Screen name="post/[id]" options={{ title: 'Discussion' }} />
 
         <Stack.Protected guard={!!user}>
           <Stack.Protected guard={user?.role === 'client'}>
@@ -123,9 +126,6 @@ function KreyaStack() {
           <Stack.Screen name="lesson-player" options={{ title: 'Leçon' }} />
           <Stack.Screen name="certificates" options={{ title: 'Mes certificats' }} />
           <Stack.Screen name="my-lives" options={{ title: 'Mes lives' }} />
-          <Stack.Screen name="communities" options={{ title: 'Communautés' }} />
-          <Stack.Screen name="group/[id]" options={{ title: 'Communauté' }} />
-          <Stack.Screen name="post/[id]" options={{ title: 'Discussion' }} />
           <Stack.Screen name="profile" options={{ title: 'Mon profil' }} />
           <Stack.Screen name="report-content" options={{ title: 'Signaler un contenu', presentation: 'modal' }} />
           <Stack.Screen name="blocked-users" options={{ title: 'Utilisateurs bloqués' }} />

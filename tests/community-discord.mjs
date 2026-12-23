@@ -145,6 +145,27 @@ const scenarios = {
     const count = async (user) => (await sql`SELECT COUNT(*)::int AS count FROM notifications WHERE user_id = ${user.id} AND title LIKE ${'📣 Annonce%'}`)[0].count;
     assert.deepEqual([await count(alice), await count(bob), await count(owner)], [1, 1, 0]);
   },
+
+  async 'visiteur sans compte : groupes publics lisibles, privés fermés'() {
+    const { owner, alice, group } = await setup();
+    await expectStatus(201, `/v1/groups/${group.id}/posts`, { method: 'POST', token: alice.token, body: { content: 'Message public' } });
+    const { group: secret } = await expectStatus(201, '/v1/groups', { method: 'POST', token: owner.token, body: { name: 'Cercle privé', description: 'Réservé aux membres acceptés.', visibility: 'private' } });
+    await expectStatus(201, `/v1/groups/${secret.id}/posts`, { method: 'POST', token: owner.token, body: { content: 'Message secret' } });
+
+    const { groups } = await expectStatus(200, '/v1/groups');
+    const open = groups.find((item) => item.id === group.id);
+    const closed = groups.find((item) => item.id === secret.id);
+    assert.equal(open.posts[0].content, 'Message public');
+    assert.equal(open.myRole, null);
+    assert.ok(closed, 'le groupe privé apparaît dans l’annuaire');
+    assert.equal(closed.posts.length, 0, 'sans ses messages');
+    assert.equal((await expectStatus(200, `/v1/groups/${group.id}/leaderboard?period=all`)).leaderboard.me, null);
+    assert.equal((await expectStatus(200, `/v1/groups/${group.id}/members`)).members.length, 3);
+    assert.equal((await request(`/v1/groups/${secret.id}/leaderboard`)).status, 403);
+    assert.equal((await request(`/v1/groups/${secret.id}/members`)).status, 403);
+    assert.equal((await request(`/v1/groups/${group.id}/posts`, { method: 'POST', body: { content: 'Anonyme' } })).status, 401, 'écrire demande un compte');
+    assert.equal((await request(`/v1/groups/${group.id}/lives`)).status, 401, 'l’agenda reste réservé');
+  },
 };
 
 let failed = 0;

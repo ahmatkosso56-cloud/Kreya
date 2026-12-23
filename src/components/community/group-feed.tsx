@@ -6,15 +6,10 @@ import { LevelBadge } from '@/components/community/level-badge';
 import { Avatar } from '@/components/ui/avatar';
 import { Pill } from '@/components/ui/pill';
 import { palette, softShadow } from '@/constants/kreya-theme';
+import { relativeTime } from '@/utils/relative-time';
 import { generalChannel, reactionEmojis, type CommunityChannel, type CommunityGroup, type CommunityPost, type MemberRole, type ReactionEmoji } from '@/types/community';
 
-const relative = (iso: string, now: number) => {
-  const minutes = Math.round((now - Date.parse(iso)) / 60000);
-  if (minutes < 1) return 'à l’instant';
-  if (minutes < 60) return `il y a ${minutes} min`;
-  if (minutes < 24 * 60) return `il y a ${Math.round(minutes / 60)} h`;
-  return new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-};
+const relative = relativeTime;
 
 type Props = {
   group: CommunityGroup;

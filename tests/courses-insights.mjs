@@ -121,6 +121,15 @@ const scenarios = {
     assert.equal((await complete(buyer, course.lessons[1])).certificate.id, certificate.id);
     assert.equal((await expectStatus(200, '/v1/certificates', { method: 'POST', token: buyer.token, body: { courseId: course.courseId } })).certificate.id, certificate.id);
 
+    // Progression : leçons dans l’ordre et dates d’activité récentes (série de jours).
+    const progress = await expectStatus(200, '/v1/course-progress', { token: buyer.token });
+    assert.deepEqual(progress.completedLessonIds, [course.lessons[0], course.lessons[1]]);
+    assert.equal(progress.activity.length, 2);
+    assert.ok(progress.activity.every((iso) => Date.now() - Date.parse(iso) < 60_000), 'dates ISO récentes');
+    await sql`UPDATE course_progress SET completed_at = now() - interval '90 days' WHERE user_id = ${buyer.id} AND lesson_id = ${course.lessons[0]}`;
+    assert.equal((await expectStatus(200, '/v1/course-progress', { token: buyer.token })).activity.length, 1, 'au-delà de 60 jours : plus dans l’activité');
+    assert.deepEqual((await expectStatus(200, '/v1/course-progress', { token: stranger.token })).activity, []);
+
     const mine = await expectStatus(200, '/v1/certificates', { token: buyer.token });
     assert.deepEqual(mine.certificates.map((item) => item.id), [certificate.id]);
     assert.equal((await expectStatus(200, '/v1/certificates', { token: stranger.token })).certificates.length, 0);

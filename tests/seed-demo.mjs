@@ -97,6 +97,10 @@ export async function seedDemo(api, databaseUrl) {
   // Une vente déjà sécurisée, pour pouvoir essayer un retrait.
   await sql`UPDATE wallet_entries SET available_at = now() - interval '1 minute' WHERE id IN (SELECT id FROM wallet_entries WHERE user_id = ${aicha.user.id} AND kind = 'sale_pending' LIMIT 1)`;
   await call('/v1/reviews', { ...buyer, method: 'PUT', body: { type: 'product', itemId: products[0], rating: 5, comment: 'Très concret, j’ai eu ma première cliente en une semaine.' } });
+  // Mariam a commencé la formation : une leçon hier, pour voir « Continuer d’apprendre » et sa série.
+  const [firstLesson] = await sql`SELECT l.id FROM course_lessons l JOIN course_modules m ON m.id = l.module_id WHERE m.course_id = ${course.id} ORDER BY l.position LIMIT 1`;
+  await call('/v1/course-progress', { ...buyer, body: { lessonId: firstLesson.id, completed: true } });
+  await sql`UPDATE course_progress SET completed_at = now() - interval '1 day' WHERE lesson_id = ${firstLesson.id}`;
   await call('/v1/reviews', { ...buyer, method: 'PUT', body: { type: 'course', itemId: course.id, rating: 4, comment: 'Les vidéos sont courtes et faciles à suivre, même sur mon téléphone.' } });
   // Une vitrine complète pour Aïcha.
   const { profile } = await call('/v1/creator/shop', { ...creator, method: 'GET' });

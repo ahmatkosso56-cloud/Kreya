@@ -10,6 +10,16 @@
 - Le créateur active « Aperçu » sur une leçon : `PATCH /v1/courses/:id/modules/:moduleId/lessons/:lessonId` avec `{ isPreview }`.
 - `GET /v1/course-lesson-preview?id=` (public) renvoie la leçon et un lien vidéo, seulement si la leçon est en aperçu et la formation en vente. L’écran `/lesson-preview` est accessible sans compte.
 
+## Continuer d’apprendre
+
+Comme sur Udemy, l’apprenant reprend là où il s’est arrêté (`src/utils/learning.ts`, `src/components/learning-cards.tsx`).
+
+- **Carte « Continuer d’apprendre »** sur l’accueil et en haut de « Mes formations ». Elle choisit la formation en cours où une leçon a été terminée le plus récemment (sinon la première pas encore commencée) et ouvre directement sa prochaine leçon.
+- **Semaine d’apprentissage** : un rond par jour du lundi au dimanche, le nombre de leçons de la semaine et la **série** de jours d’affilée avec au moins une leçon terminée. La série tient encore si la dernière leçon date d’hier. Les jours sont comptés à l’heure du téléphone.
+- **« Mes formations »** est rangée : en cours (la plus récente d’abord), à commencer, terminées (avec un lien vers les certificats), puis les formations sans leçon.
+- **Lecteur de leçon** : nom de la formation, « Leçon 2 sur 5 », barre de progression, leçons précédente et suivante.
+- `GET /v1/course-progress` renvoie en plus `activity` : les dates des leçons terminées ces 60 derniers jours (500 au plus).
+
 ## Certificats de réussite
 
 - Délivré automatiquement quand l’apprenant coche la dernière leçon (`POST /v1/course-progress` renvoie alors `certificate`). Il faut être inscrit ou avoir un accès valide ; le créateur n’en reçoit pas sur ses propres formations.

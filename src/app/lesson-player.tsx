@@ -2,13 +2,15 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
+import { ProgressBar } from '@/components/learning-cards';
 import { LessonHeader, LessonMessage, LessonVideo } from '@/components/lesson-parts';
 import { PrimaryButton } from '@/components/primary-button';
-import { palette } from '@/constants/kreya-theme';
+import { layout, palette } from '@/constants/kreya-theme';
 import { useCourseProgress } from '@/hooks/use-course-progress';
 import { useCourses } from '@/hooks/use-courses';
 import type { CourseCertificate, CourseLesson } from '@/types/course';
 import { courseApi } from '@/utils/course-api';
+import { courseProgress } from '@/utils/learning';
 
 export default function LessonPlayerScreen() {
   const { courseId, lessonId } = useLocalSearchParams<{ courseId: string; lessonId: string }>();
@@ -27,6 +29,10 @@ function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: stri
   const lessonIndex = courseLessons.findIndex((item) => item.id === lessonId);
   const cachedLesson = courseLessons[lessonIndex];
   const nextLesson = lessonIndex >= 0 ? courseLessons[lessonIndex + 1] : undefined;
+  const previousLesson = lessonIndex > 0 ? courseLessons[lessonIndex - 1] : undefined;
+  const moduleTitle = course?.modules.find((module) => module.lessons.some((item) => item.id === lessonId))?.title;
+  const progress = course ? courseProgress(course, completedLessonIds) : null;
+  const goTo = (target: CourseLesson) => router.replace({ pathname: '/lesson-player', params: { courseId, lessonId: target.id } } as unknown as Href);
   const lesson = courseApi.enabled ? verifiedLesson : cachedLesson;
   const isCompleted = completedLessonIds.includes(lessonId);
 
@@ -66,7 +72,17 @@ function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: stri
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       style={{ flex: 1, backgroundColor: palette.canvas }}
-      contentContainerStyle={{ padding: 20, gap: 20, paddingBottom: 42 }}>
+      contentContainerStyle={{ padding: layout.pagePadding, gap: 20, paddingBottom: 42, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
+      {course && progress ? (
+        <Pressable accessibilityRole="link" accessibilityLabel={`Programme de ${course.title}`} onPress={() => router.push({ pathname: '/course/[id]', params: { id: course.id } } as unknown as Href)} style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text numberOfLines={1} style={{ flex: 1, color: palette.green, fontSize: 13, fontWeight: '900' }}>{course.title}</Text>
+            <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>Leçon {lessonIndex + 1} sur {courseLessons.length}</Text>
+          </View>
+          <ProgressBar percent={progress.percent} color={palette.green} />
+          {moduleTitle ? <Text numberOfLines={1} style={{ color: palette.muted, fontSize: 12 }}>{moduleTitle} · {progress.percent} % de la formation</Text> : null}
+        </Pressable>
+      ) : null}
       <LessonVideo lesson={lesson} onEnd={() => { if (!completedLessonIds.includes(lesson.id)) void toggle(); }} />
       <LessonHeader lesson={lesson} />
       <Pressable
@@ -84,11 +100,24 @@ function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: stri
           <PrimaryButton label="Voir mon certificat" onPress={() => router.push({ pathname: '/certificate/[id]', params: { id: certificate.id } } as unknown as Href)} />
         </View>
       ) : null}
-      {nextLesson ? (
-        <Pressable accessibilityRole="button" onPress={() => router.replace({ pathname: '/lesson-player', params: { courseId, lessonId: nextLesson.id } } as unknown as Href)} style={{ padding: 16, borderRadius: 18, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.white, gap: 4 }}>
-          <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>LEÇON SUIVANTE</Text>
-          <Text style={{ color: palette.green, fontWeight: '900' }}>{nextLesson.title} ›</Text>
-        </Pressable>
+      {nextLesson || previousLesson ? (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {previousLesson ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`Leçon précédente : ${previousLesson.title}`} onPress={() => goTo(previousLesson)} style={{ flex: 1, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.white, gap: 4 }}>
+              <Text style={{ color: palette.muted, fontSize: 11, fontWeight: '900' }}>‹ PRÉCÉDENTE</Text>
+              <Text numberOfLines={2} style={{ color: palette.ink, fontWeight: '800' }}>{previousLesson.title}</Text>
+            </Pressable>
+          ) : null}
+          {nextLesson ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`Leçon suivante : ${nextLesson.title}`} onPress={() => goTo(nextLesson)} style={{ flex: 1, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: isCompleted ? palette.green : palette.line, backgroundColor: isCompleted ? palette.greenSoft : palette.white, gap: 4, alignItems: 'flex-end' }}>
+              <Text style={{ color: palette.green, fontSize: 11, fontWeight: '900' }}>SUIVANTE ›</Text>
+              <Text numberOfLines={2} style={{ color: palette.ink, fontWeight: '800', textAlign: 'right' }}>{nextLesson.title}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      {!nextLesson && isCompleted && !certificate && progress && progress.done < progress.total ? (
+        <Text selectable style={{ color: palette.muted, textAlign: 'center', lineHeight: 20 }}>C’était la dernière leçon du programme. Il te reste {progress.total - progress.done} leçon{progress.total - progress.done > 1 ? 's' : ''} à terminer pour obtenir ton certificat.</Text>
       ) : null}
     </ScrollView>
   );

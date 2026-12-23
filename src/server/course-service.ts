@@ -181,6 +181,12 @@ export async function getCompletedLessonIds(userId: string) {
   return rows.map((row) => row.lesson_id);
 }
 
+/** Dates des leçons terminées ces 60 derniers jours, pour la série et la semaine d’apprentissage. */
+export async function getRecentLearningActivity(userId: string) {
+  const rows = await database().query("SELECT completed_at FROM course_progress WHERE user_id = $1 AND completed_at > now() - interval '60 days' ORDER BY completed_at DESC LIMIT 500", [userId]) as { completed_at: string | Date }[];
+  return rows.map((row) => new Date(row.completed_at).toISOString());
+}
+
 export async function setLessonCompleted(userId: string, lessonId: string, completed: boolean) {
   const accessible = await database().query("SELECT c.id AS course_id FROM course_lessons l JOIN course_modules m ON m.id = l.module_id JOIN courses c ON c.id = m.course_id LEFT JOIN course_enrollments e ON e.course_id = c.id AND e.user_id = $1 WHERE l.id = $2 AND (c.creator_id = $1 OR e.user_id IS NOT NULL) LIMIT 1", [userId, lessonId]) as { course_id: string }[];
   if (!accessible.length) throw new ApiError(403, 'COURSE_ACCESS_REQUIRED', 'Accès à cette leçon refusé.');

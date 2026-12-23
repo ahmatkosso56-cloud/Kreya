@@ -2,6 +2,7 @@ import { Link, router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { ContinueLearningCard } from '@/components/learning-cards';
 import { LiveTile } from '@/components/live-card';
 import { ProductCard } from '@/components/product-card';
 import { SectionHeading } from '@/components/section-heading';
@@ -10,6 +11,8 @@ import { palette } from '@/constants/kreya-theme';
 import { formatPrice } from '@/data/mock-products';
 import { productCategories } from '@/data/product-categories';
 import { useCatalogSearch } from '@/hooks/use-catalog-search';
+import { useCourseProgress } from '@/hooks/use-course-progress';
+import { useCourses } from '@/hooks/use-courses';
 import { useLibrary } from '@/hooks/use-library';
 import { useNotifications } from '@/hooks/use-notifications';
 import { useNowOnce } from '@/hooks/use-now';
@@ -17,6 +20,7 @@ import { useRemoteLoad } from '@/hooks/use-remote-load';
 import { useSession } from '@/providers/session-provider';
 import type { LiveEvent } from '@/types/live';
 import { catalogHref, toProductCard } from '@/utils/catalog-card';
+import { learningWeek, sortLearning } from '@/utils/learning';
 import { liveApi } from '@/utils/live-api';
 
 const categoryIcons: Record<string, string> = { business: '↗', ia: '◈', informatique: '⌘', design: '✦', marketing: '◎', langues: 'Aa', productivite: '✓', finance: '₣', 'developpement-personnel': '☺', entrepreneuriat: '▲' };
@@ -32,6 +36,11 @@ export default function ClientHomeScreen() {
   const [upcoming, setUpcoming] = useState<LiveEvent[]>([]);
   useRemoteLoad(liveApi.enabled ? `home.lives.${user?.id}` : null, () => liveApi.list('upcoming'), setUpcoming);
   const registered = upcoming.filter((live) => live.isRegistered);
+  // « Continuer d’apprendre » : la formation en cours la plus récente, à la bonne leçon.
+  const { courses: learning } = useCourses('learning');
+  const { completedLessonIds, activity } = useCourseProgress();
+  const { resume } = sortLearning(learning, completedLessonIds);
+  const streak = learningWeek(activity, now).streak;
 
   const { items: popular, isLoading, error, retry } = useCatalogSearch(popularFilters);
   const [spaceError, setSpaceError] = useState<string | null>(null);
@@ -83,7 +92,7 @@ export default function ClientHomeScreen() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {[
             { href: '/library', label: 'Bibliothèque', detail: `${resourceCount} contenu${resourceCount === 1 ? '' : 's'}`, icon: '▤', background: palette.blueSoft, accent: palette.blue },
-            { href: '/my-courses', label: 'Mes formations', detail: 'Reprendre', icon: '▶', background: palette.greenSoft, accent: palette.green },
+            { href: '/my-courses', label: 'Mes formations', detail: streak ? `🔥 ${streak} jour${streak > 1 ? 's' : ''}` : resume ? `${resume.percent} % fait` : 'Reprendre', icon: '▶', background: palette.greenSoft, accent: palette.green },
             { href: '/communities', label: 'Communautés', detail: 'Échanger', icon: '#', background: palette.peach, accent: palette.coral },
             { href: '/lives', label: 'Lives', detail: registered.length ? `${registered.length} inscription${registered.length === 1 ? '' : 's'}` : 'Agenda', icon: '●', background: palette.liveSoft, accent: palette.live },
           ].map((tile) => (
@@ -100,6 +109,8 @@ export default function ClientHomeScreen() {
             </Link>
           ))}
         </View>
+
+        {resume ? <ContinueLearningCard item={resume} /> : null}
 
         <Link href="/marketplace" asChild>
           <Pressable

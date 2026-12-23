@@ -17,7 +17,8 @@ export const courseApi = {
   getLesson(lessonId: string) {
     return request<{ courseId: string; lesson: CourseLesson }>(`/v1/course-lesson?id=${encodeURIComponent(lessonId)}`);
   },
-  async getProgress() { return (await request<{ completedLessonIds: string[] }>('/v1/course-progress')).completedLessonIds; },
+  /** Leçons terminées (de la plus ancienne à la plus récente) et dates d’activité des 60 derniers jours. */
+  async getProgress() { return request<{ completedLessonIds: string[]; activity?: string[] }>('/v1/course-progress'); },
   setProgress(lessonId: string, completed: boolean) { return request<{ success: true; certificate: CourseCertificate | null }>('/v1/course-progress', { method: 'POST', body: JSON.stringify({ lessonId, completed }) }); },
   setLessonPreview(courseId: string, moduleId: string, lessonId: string, isPreview: boolean) {
     return request<{ success: true }>(`/v1/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}`, { method: 'PATCH', body: JSON.stringify({ isPreview }) });

@@ -1,5 +1,5 @@
-import { Link, router, useLocalSearchParams, type Href } from 'expo-router';
-import { useState } from 'react';
+import { Link, router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '@/components/primary-button';
@@ -23,6 +23,8 @@ export default function CourseBuilderScreen() {
   const [isAdding, setIsAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const course = courses.find((item) => item.id === id);
+  // Au retour de l’éditeur de quiz, le nombre de questions des leçons est à jour.
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
 
   if (!course && isLoading) return <LoadingView />;
   if (!course) return <StateMessage icon="▶" title="Formation introuvable" message={loadError ?? undefined} actionLabel="Réessayer" onAction={reload} />;
@@ -126,6 +128,9 @@ export default function CourseBuilderScreen() {
               <View style={{ flex: 1, gap: 3 }}>
                 <Text selectable style={{ color: palette.ink, fontSize: 14, fontWeight: '800' }}>{lessonIndex + 1}. {lesson.title}</Text>
                 <Text selectable numberOfLines={1} style={{ color: palette.muted, fontSize: 12 }}>{lesson.videoName || 'Sans vidéo'}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Quiz de la leçon ${lesson.title}`} hitSlop={6} onPress={() => router.push({ pathname: '/lesson-quiz-editor', params: { courseId: course.id, lessonId: lesson.id, title: lesson.title } } as unknown as Href)} style={{ alignSelf: 'flex-start', marginTop: 2 }}>
+                  <Text style={{ color: palette.plum, fontSize: 12, fontWeight: '900' }}>{lesson.quizCount ? `? Quiz · ${lesson.quizCount} question${lesson.quizCount > 1 ? 's' : ''}` : '＋ Ajouter un quiz'}</Text>
+                </Pressable>
               </View>
               <Pressable
                 accessibilityRole="switch"

@@ -1,4 +1,4 @@
-import type { Course, CourseCertificate, CourseLesson, CourseModule, CourseOutline, CreatorQuestion, LessonAnswer, LessonQuestion, LessonQuestions } from '@/types/course';
+import type { Course, CourseCertificate, CourseLesson, CourseModule, CourseOutline, CreatorQuestion, LessonAnswer, LessonQuestion, LessonQuestions, LessonQuiz, QuizAttempt, QuizDraftQuestion } from '@/types/course';
 import { apiEnabled, apiRequest as request } from '@/utils/api-client';
 
 export type CourseDetailsInput = { title: string; description: string; price: number; learningOutcomes?: string[]; requirements?: string[] };
@@ -35,6 +35,9 @@ export const courseApi = {
   setResolved(lessonId: string, questionId: string, resolved: boolean) { return request<{ resolved: boolean }>(`/v1/lessons/${lessonId}/questions/${questionId}`, { method: 'PATCH', body: JSON.stringify({ resolved }) }); },
   deleteQuestion(lessonId: string, questionId: string) { return request<void>(`/v1/lessons/${lessonId}/questions/${questionId}`, { method: 'DELETE' }); },
   deleteAnswer(lessonId: string, questionId: string, answerId: string) { return request<void>(`/v1/lessons/${lessonId}/questions/${questionId}/answers/${answerId}`, { method: 'DELETE' }); },
+  quiz(lessonId: string) { return request<LessonQuiz>(`/v1/lessons/${lessonId}/quiz`); },
+  saveQuiz(lessonId: string, questions: QuizDraftQuestion[]) { return request<LessonQuiz>(`/v1/lessons/${lessonId}/quiz`, { method: 'PUT', body: JSON.stringify({ questions }) }); },
+  submitQuiz(lessonId: string, answers: number[]) { return request<QuizAttempt>(`/v1/lessons/${lessonId}/quiz/attempts`, { method: 'POST', body: JSON.stringify({ answers }) }); },
   async creatorQuestions() { return (await request<{ questions: CreatorQuestion[] }>('/v1/creator/questions')).questions; },
   async getCertificate(id: string) { return (await request<{ certificate: CourseCertificate }>(`/v1/certificates/${encodeURIComponent(id)}`)).certificate; },
 };

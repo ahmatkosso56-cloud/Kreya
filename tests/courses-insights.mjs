@@ -271,6 +271,77 @@ const scenarios = {
     for (let index = 0; index < 10; index += 1) await expectStatus(201, base, { method: 'POST', token: ben.token, body: { content: `Question numéro ${index + 2}` } });
     assert.equal((await request(base, { method: 'POST', token: ben.token, body: { content: 'Une de trop ?' } })).status, 429);
   },
+
+  async 'quiz : bonnes réponses cachées, note, leçon validée et certificat'() {
+    const creator = await register('creator', 'quizprof');
+    const [ana, stranger] = [await register('client', 'quizana'), await register('client', 'quizcurieux')];
+    const course = await publishCourse(creator);
+    await course.publish();
+    await buyCourse(ana, course.courseId);
+    const lesson = course.lessons[1];
+    const base = `/v1/lessons/${lesson}/quiz`;
+    const quiz = [
+      { prompt: 'Combien de photos pour commencer ?', options: ['1', '5 à 8', '50'], correctIndex: 1, explanation: 'Tes meilleures ventes d’abord.' },
+      { prompt: 'Où mettre le prix ?', options: ['Dans la description', 'Nulle part'], correctIndex: 0, explanation: '' },
+      { prompt: 'Faut-il répondre vite ?', options: ['Oui', 'Non', 'Peu importe'], correctIndex: 0, explanation: 'Un client attend rarement.' },
+    ];
+    const code = async (body, token = creator.token) => (await request(base, { method: 'PUT', token, body })).data.code;
+
+    assert.equal(await code({ questions: [{ ...quiz[0], correctIndex: 3 }] }), 'INVALID_QUIZ_ANSWER');
+    assert.equal(await code({ questions: [{ ...quiz[0], options: ['Oui', ' oui '] }] }), 'DUPLICATE_QUIZ_OPTIONS');
+    assert.equal(await code({ questions: [{ ...quiz[0], options: ['Seule'] }] }), 'INVALID_QUIZ_OPTIONS');
+    assert.equal(await code({ questions: Array(21).fill(quiz[0]) }), 'QUIZ_TOO_LONG');
+    assert.equal(await code({ questions: quiz }, ana.token), 'NOT_COURSE_OWNER');
+    await expectStatus(403, base, { token: stranger.token });
+    const saved = await expectStatus(200, base, { method: 'PUT', token: creator.token, body: { questions: quiz } });
+    assert.equal(saved.questions[1].correctIndex, 0, 'le créateur voit les bonnes réponses');
+
+    // L’apprenant ne reçoit ni les bonnes réponses ni les explications.
+    const seen = await expectStatus(200, base, { token: ana.token });
+    assert.equal(seen.canManage, false);
+    assert.equal(seen.passPercent, 70);
+    assert.equal(seen.result, null);
+    assert.ok(seen.questions.every((item) => item.correctIndex === undefined && item.explanation === undefined));
+    const outline = (await expectStatus(200, `/v1/course-outline?id=${course.courseId}`)).outline;
+    assert.deepEqual(outline.modules[0].lessons.map((item) => item.quizCount), [0, 3], 'le programme signale le quiz');
+
+    // Premier essai raté : correction complète, la leçon n’est pas cochée.
+    const attempts = `${base}/attempts`;
+    assert.equal((await request(attempts, { method: 'POST', token: ana.token, body: { answers: [1, 0] } })).data.code, 'INVALID_QUIZ_ANSWERS');
+    assert.equal((await request(attempts, { method: 'POST', token: ana.token, body: { answers: [1, 0, 9] } })).data.code, 'INVALID_QUIZ_ANSWERS');
+    const failed = await expectStatus(201, attempts, { method: 'POST', token: ana.token, body: { answers: [0, 0, 1] } });
+    assert.deepEqual([failed.score, failed.total, failed.passed, failed.lessonCompleted], [1, 3, false, false]);
+    assert.deepEqual(failed.corrections.map((item) => [item.correct, item.correctIndex]), [[false, 1], [true, 0], [false, 0]]);
+    assert.equal(failed.corrections[0].explanation, 'Tes meilleures ventes d’abord.');
+    assert.equal((await request(attempts, { method: 'POST', token: ana.token, body: { answers: [1, 0, 0] } })).status, 429, 'pas d’essais en rafale');
+    const cooldown = () => sql`UPDATE lesson_quiz_results SET last_at = now() - interval '1 minute' WHERE lesson_id = ${lesson}`;
+    await cooldown();
+
+    // Réussi après la première leçon : la leçon est cochée et la formation terminée.
+    await expectStatus(200, '/v1/course-progress', { method: 'POST', token: ana.token, body: { lessonId: course.lessons[0], completed: true } });
+    const passed = await expectStatus(201, attempts, { method: 'POST', token: ana.token, body: { answers: [1, 0, 0] } });
+    assert.deepEqual([passed.score, passed.passed, passed.lessonCompleted, passed.result.attempts], [3, true, true, 2]);
+    assert.ok(passed.certificate?.id, 'le certificat est délivré');
+    assert.ok((await expectStatus(200, '/v1/course-progress', { token: ana.token })).completedLessonIds.includes(lesson));
+
+    // La meilleure note reste, même après un essai moins bon.
+    await cooldown();
+    const worse = await expectStatus(201, attempts, { method: 'POST', token: ana.token, body: { answers: [0, 1, 1] } });
+    assert.deepEqual([worse.result.bestScore, worse.result.lastScore, worse.result.passed], [3, 0, true]);
+
+    // Réenregistrer le même quiz garde les notes ; le changer les remet à zéro.
+    await expectStatus(200, base, { method: 'PUT', token: creator.token, body: { questions: quiz } });
+    assert.equal((await expectStatus(200, base, { token: ana.token })).result.bestScore, 3);
+    await expectStatus(200, base, { method: 'PUT', token: creator.token, body: { questions: quiz.slice(0, 2) } });
+    assert.equal((await expectStatus(200, base, { token: ana.token })).result, null);
+
+    // Le créateur peut s’entraîner sans cocher la leçon ; un quiz vide est retiré.
+    const own = await expectStatus(201, attempts, { method: 'POST', token: creator.token, body: { answers: [1, 0] } });
+    assert.deepEqual([own.passed, own.lessonCompleted], [true, false]);
+    await expectStatus(200, base, { method: 'PUT', token: creator.token, body: { questions: [] } });
+    assert.equal((await expectStatus(200, base, { token: ana.token })).questions.length, 0);
+    assert.equal((await request(attempts, { method: 'POST', token: ana.token, body: { answers: [] } })).status, 404);
+  },
 };
 
 let failed = 0;

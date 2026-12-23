@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { ProgressBar } from '@/components/learning-cards';
 import { LessonHeader, LessonMessage, LessonVideo } from '@/components/lesson-parts';
 import { LessonQuestionsPanel } from '@/components/lesson-questions';
+import { LessonQuizCard } from '@/components/lesson-quiz';
 import { PrimaryButton } from '@/components/primary-button';
 import { layout, palette } from '@/constants/kreya-theme';
 import { useCourseProgress } from '@/hooks/use-course-progress';
@@ -22,7 +23,7 @@ export default function LessonPlayerScreen() {
 function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: string }) {
   const { user } = useSession();
   const { courses } = useCourses('learning');
-  const { completedLessonIds, toggleLesson } = useCourseProgress();
+  const { completedLessonIds, toggleLesson, markCompleted } = useCourseProgress();
   const [verifiedLesson, setVerifiedLesson] = useState<CourseLesson | null>(null);
   const [accessError, setAccessError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(courseApi.enabled);
@@ -97,6 +98,13 @@ function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: stri
           {isCompleted ? '✓ Leçon terminée' : 'Marquer comme terminée'}
         </Text>
       </Pressable>
+      <LessonQuizCard
+        courseId={courseId}
+        lessonId={lesson.id}
+        lessonTitle={lesson.title}
+        userId={user?.id}
+        onLessonCompleted={(issued) => { markCompleted(lesson.id); if (issued) setCertificate(issued); }}
+      />
       {certificate ? (
         <View accessibilityLiveRegion="polite" style={{ padding: 20, gap: 12, borderRadius: 24, backgroundColor: palette.green }}>
           <Text selectable style={{ color: palette.yellow, fontSize: 12, fontWeight: '900' }}>FORMATION TERMINÉE</Text>

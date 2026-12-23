@@ -94,7 +94,7 @@ export default function CourseScreen() {
                   </View>
                   <View style={{ flex: 1, gap: 3 }}>
                     <Text selectable style={{ color: palette.ink, fontSize: 14, fontWeight: '800' }}>{lessonIndex + 1}. {lesson.title}</Text>
-                    <Text selectable numberOfLines={1} style={{ color: palette.muted, fontSize: 12 }}>{lesson.description || 'Leçon vidéo'}</Text>
+                    <Text selectable numberOfLines={1} style={{ color: palette.muted, fontSize: 12 }}>{lesson.quizCount ? `Quiz · ${lesson.quizCount} question${lesson.quizCount > 1 ? 's' : ''}${lesson.description ? ` · ${lesson.description}` : ''}` : lesson.description || 'Leçon vidéo'}</Text>
                   </View>
                   <Text style={{ color: palette.muted }}>›</Text>
                 </Pressable>

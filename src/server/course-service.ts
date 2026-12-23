@@ -7,7 +7,7 @@ import type { Course, CourseCertificate, CourseLesson, CourseModule, CourseOutli
 
 type CourseRow = { id: string; title: string; description: string; price: string | number; currency: string; status: Course['status']; learning_outcomes: unknown; requirements: unknown; created_at: string | Date; updated_at: string | Date };
 type ModuleRow = { id: string; course_id: string; title: string; position: number };
-type LessonRow = { id: string; module_id: string; title: string; description: string; video_url: string | null; video_name: string; position: number; is_preview: boolean };
+type LessonRow = { id: string; module_id: string; title: string; description: string; video_url: string | null; video_name: string; position: number; is_preview: boolean; quiz_count?: number };
 type AccessibleLessonRow = LessonRow & { course_id: string; creator_id: string; enrolled_user_id: string | null; granted_user_id: string | null };
 
 // Une vidéo privée n’est lisible qu’avec le lien signé de la leçon : les listes indiquent seulement sa présence.
@@ -49,7 +49,7 @@ async function hydrateCourses(rows: CourseRow[]): Promise<Course[]> {
   const modules = await database().query('SELECT id, course_id, title, position FROM course_modules WHERE course_id = ANY($1::uuid[]) ORDER BY position', [ids]) as ModuleRow[];
   const moduleIds = modules.map((module) => module.id);
   const lessons = moduleIds.length
-    ? await database().query('SELECT id, module_id, title, description, video_url, video_name, position, is_preview FROM course_lessons WHERE module_id = ANY($1::uuid[]) ORDER BY position', [moduleIds]) as LessonRow[]
+    ? await database().query('SELECT l.id, l.module_id, l.title, l.description, l.video_url, l.video_name, l.position, l.is_preview, (SELECT COUNT(*)::int FROM lesson_quiz_questions q WHERE q.lesson_id = l.id) AS quiz_count FROM course_lessons l WHERE l.module_id = ANY($1::uuid[]) ORDER BY l.position', [moduleIds]) as LessonRow[]
     : [];
   return rows.map((row) => ({
     id: row.id,
@@ -71,6 +71,7 @@ async function hydrateCourses(rows: CourseRow[]): Promise<Course[]> {
         videoName: lesson.video_name,
         hasVideo: Boolean(lesson.video_url),
         isPreview: Boolean(lesson.is_preview),
+        quizCount: Number(lesson.quiz_count ?? 0),
       })),
     })),
     createdAt: new Date(row.created_at).toISOString(),
@@ -280,7 +281,7 @@ export async function getCourseOutline(courseId: string): Promise<CourseOutline>
     modules: course.modules.map((module) => ({
       id: module.id,
       title: module.title,
-      lessons: module.lessons.map((lesson) => ({ id: lesson.id, title: lesson.title, isPreview: Boolean(lesson.isPreview), hasVideo: Boolean(lesson.hasVideo) })),
+      lessons: module.lessons.map((lesson) => ({ id: lesson.id, title: lesson.title, isPreview: Boolean(lesson.isPreview), hasVideo: Boolean(lesson.hasVideo), quizCount: lesson.quizCount ?? 0 })),
     })),
   };
 }

@@ -42,6 +42,7 @@ export function CourseCurriculum({ courseId, outline }: { courseId: string; outl
   const [openModules, setOpenModules] = useState<string[]>(outline.modules.slice(0, 1).map((module) => module.id));
   const lessonCount = outline.modules.reduce((total, module) => total + module.lessons.length, 0);
   const previewCount = outline.modules.reduce((total, module) => total + module.lessons.filter((lesson) => lesson.isPreview).length, 0);
+  const quizCount = outline.modules.reduce((total, module) => total + module.lessons.filter((lesson) => lesson.quizCount).length, 0);
   if (!outline.modules.length) return null;
 
   const toggle = (id: string) => setOpenModules((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
@@ -52,6 +53,7 @@ export function CourseCurriculum({ courseId, outline }: { courseId: string; outl
       <Text selectable style={{ color: palette.muted }}>
         {outline.modules.length} module{outline.modules.length === 1 ? '' : 's'} · {lessonCount} leçon{lessonCount === 1 ? '' : 's'}
         {previewCount ? ` · ${previewCount} en aperçu gratuit` : ''}
+        {quizCount ? ` · ${quizCount} quiz` : ''}
       </Text>
       <View style={{ borderRadius: 22, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.white, overflow: 'hidden' }}>
         {outline.modules.map((module, index) => {
@@ -67,6 +69,7 @@ export function CourseCurriculum({ courseId, outline }: { courseId: string; outl
                 <View key={lesson.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 15, paddingVertical: 12, borderTopWidth: 1, borderTopColor: palette.line }}>
                   <Text style={{ color: lesson.isPreview ? palette.blue : palette.muted }}>{lesson.isPreview ? '▶' : '🔒'}</Text>
                   <Text selectable style={{ flex: 1, color: palette.ink, lineHeight: 20 }}>{lesson.title}</Text>
+                  {lesson.quizCount ? <Text style={{ color: palette.plum, fontSize: 11, fontWeight: '900' }}>QUIZ</Text> : null}
                   {lesson.isPreview ? (
                     <Pressable accessibilityRole="button" accessibilityLabel={`Regarder l’aperçu : ${lesson.title}`} onPress={() => router.push({ pathname: '/lesson-preview', params: { courseId, lessonId: lesson.id } } as unknown as Href)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99, backgroundColor: palette.blueSoft }}>
                       <Text style={{ color: palette.blue, fontSize: 12, fontWeight: '900' }}>Aperçu</Text>

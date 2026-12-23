@@ -46,5 +46,12 @@ export function useCourseProgress() {
     [completedLessonIds, setActivity, setCompletedLessonIds, user],
   );
 
-  return { completedLessonIds, activity, toggleLesson };
+  /** Coche la leçon sur l’appareil quand le serveur l’a déjà cochée (quiz réussi). */
+  const markCompleted = useCallback((lessonId: string) => {
+    if (completedLessonIds.includes(lessonId)) return;
+    setCompletedLessonIds([...completedLessonIds, lessonId]);
+    setActivity((dates) => [new Date().toISOString(), ...dates]);
+  }, [completedLessonIds, setActivity, setCompletedLessonIds]);
+
+  return { completedLessonIds, activity, toggleLesson, markCompleted };
 }

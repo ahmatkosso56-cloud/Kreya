@@ -13,7 +13,7 @@ type QuestionRow = { id: string; lesson_id: string; author_id: string; author_na
 type AnswerRow = { id: string; question_id: string; author_id: string; author_name: string; content: string; created_at: string | Date };
 
 /** Mêmes règles que pour ouvrir la leçon : le créateur, les inscrits et les accès offerts. */
-async function lessonAccess(userId: string, lessonId: string): Promise<LessonAccess> {
+export async function lessonAccess(userId: string, lessonId: string): Promise<LessonAccess> {
   if (!UUID.test(lessonId)) throw new ApiError(404, 'LESSON_NOT_FOUND', 'Leçon introuvable.');
   const rows = await database().query(
     `SELECT l.id, l.title AS lesson_title, c.id AS course_id, c.title AS course_title, c.creator_id,

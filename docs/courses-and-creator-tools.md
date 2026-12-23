@@ -34,6 +34,19 @@ Comme sur Udemy, chaque leçon a ses questions (`src/server/lesson-qa-service.ts
 
 Routes : `GET|POST /v1/lessons/:id/questions`, `PATCH|DELETE /v1/lessons/:id/questions/:questionId` (`{ resolved }`), `POST /v1/lessons/:id/questions/:questionId/answers`, `DELETE …/answers/:answerId`, `GET /v1/creator/questions`.
 
+## Quiz des leçons
+
+Comme sur Udemy, le créateur peut ajouter un quiz à choix multiples à n’importe quelle leçon (`src/server/lesson-quiz-service.ts`, migration 030, éditeur `/lesson-quiz-editor`, carte `LessonQuizCard` dans le lecteur).
+
+- **Créer** : depuis le constructeur de formation, « ＋ Ajouter un quiz » sous chaque leçon. Jusqu’à 20 questions, de 2 à 6 réponses chacune, une bonne réponse et une explication facultative. Enregistrer sans question retire le quiz.
+- **Qui** : les mêmes personnes que pour les questions-réponses (créateur, inscrits, accès offerts).
+- **Secret des réponses** : les apprenants ne reçoivent ni la bonne réponse ni l’explication avant d’avoir répondu à toutes les questions. Le serveur corrige.
+- **Réussir** : 70 % de bonnes réponses (`QUIZ_PASS_PERCENT`). La leçon est alors cochée pour l’apprenant, ce qui peut délivrer son certificat. Le créateur peut s’entraîner sans que rien ne soit coché.
+- **Notes** : meilleure note, dernière note et nombre d’essais par apprenant (`lesson_quiz_results`). Il faut 5 secondes entre deux essais. Modifier les questions remet les notes à zéro ; réenregistrer le même quiz les garde.
+- **Programme** : la fiche de la formation indique les leçons qui ont un quiz.
+
+Routes : `GET|PUT /v1/lessons/:id/quiz` (`{ questions: [{ prompt, options, correctIndex, explanation }] }`), `POST /v1/lessons/:id/quiz/attempts` (`{ answers: [index, …] }`).
+
 ## Certificats de réussite
 
 - Délivré automatiquement quand l’apprenant coche la dernière leçon (`POST /v1/course-progress` renvoie alors `certificate`). Il faut être inscrit ou avoir un accès valide ; le créateur n’en reçoit pas sur ses propres formations.

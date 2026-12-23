@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 
 import { LiveTile } from '@/components/live-card';
+import { MessageButton } from '@/components/message-button';
 import { ShareButton } from '@/components/share-button';
 import { LoadingView, StateMessage } from '@/components/state-message';
 import { Avatar } from '@/components/ui/avatar';
@@ -148,7 +149,10 @@ function ShopHero({ shop, slug }: { shop: CreatorShop; slug: string }) {
             ))}
           </View>
         ) : null}
-        <ShareButton title={`${shop.name} sur Kreya`} path={`/shop/${slug}`} label="Partager la boutique" tone="dark" />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+          <MessageButton person={{ id: shop.userId, name: shop.name }} tone="dark" returnTo={{ pathname: '/shop/[slug]', params: { slug } } as unknown as Href} />
+          <ShareButton title={`${shop.name} sur Kreya`} path={`/shop/${slug}`} label="Partager la boutique" tone="dark" />
+        </View>
       </View>
       <View style={{ flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.16)', paddingVertical: 14 }}>
         {stats.map((stat, index) => (

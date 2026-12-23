@@ -107,6 +107,9 @@ export async function seedDemo(api, databaseUrl) {
   await call(`${qa}/${answered.id}/answers`, { ...creator, body: { content: 'Un selfie bien éclairé, de face, près d’une fenêtre, suffit largement. L’important : qu’on voie ton visage.' } });
   await call(`${qa}/${answered.id}`, { ...buyer, method: 'PATCH', body: { resolved: true } });
   await call(qa, { ...buyer, body: { content: 'Je vends des vêtements : quelle description mettre dans mon profil WhatsApp Business ?' } });
+  // Une conversation privée : Mariam a écrit à Aïcha, qui lui a répondu (message pas encore lu par Mariam).
+  const { conversationId } = await call('/v1/messages', { ...buyer, body: { userId: aicha.user.id, content: 'Bonjour Aïcha ! Ta formation WhatsApp marche aussi pour vendre des vêtements ?' } });
+  await call(`/v1/messages/${conversationId}`, { ...creator, body: { content: 'Bonjour Mariam ! Oui, tous les exemples s’appliquent aux vêtements. Commence par la leçon sur le catalogue 😊' } });
   // Un quiz sur la deuxième leçon : Mariam peut le passer pour valider la leçon.
   const [, secondLesson] = await sql`SELECT l.id FROM course_lessons l JOIN course_modules m ON m.id = l.module_id WHERE m.course_id = ${course.id} ORDER BY l.position`;
   await call(`/v1/lessons/${secondLesson.id}/quiz`, { ...creator, method: 'PUT', body: { questions: [

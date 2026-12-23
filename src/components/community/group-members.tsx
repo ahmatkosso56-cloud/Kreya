@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { LevelBadge } from '@/components/community/level-badge';
+import { openConversationWith } from '@/components/message-button';
 import { Avatar } from '@/components/ui/avatar';
 import { Pill } from '@/components/ui/pill';
 import { palette } from '@/constants/kreya-theme';
@@ -75,6 +76,12 @@ export function GroupMembers({ members, userId, myRole, isLoading, error, onRetr
                     </View>
                     <Text style={{ color: palette.muted, fontSize: 12 }}>{member.totalPoints} point{member.totalPoints === 1 ? '' : 's'} · membre depuis le {new Date(member.joinedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</Text>
                   </View>
+                  {myRole && userId && member.userId !== userId ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Écrire à ${member.name}`} hitSlop={8} onPress={() => void openConversationWith({ id: member.userId, name: member.name })}
+                      style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.greenSoft }}>
+                      <Text style={{ color: palette.green, fontWeight: '900' }}>✉</Text>
+                    </Pressable>
+                  ) : null}
                   {canManage(member) ? (
                     <Pressable accessibilityRole="button" accessibilityLabel={`Gérer ${member.name}`} hitSlop={8} onPress={() => setOpenFor(openFor === member.userId ? null : member.userId)} style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: openFor === member.userId ? palette.ink : palette.sand }}>
                       <Text style={{ color: openFor === member.userId ? palette.white : palette.ink, fontWeight: '900' }}>⋯</Text>

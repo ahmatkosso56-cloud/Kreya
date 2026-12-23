@@ -70,6 +70,20 @@ En tapant « @ » dans un message, une modification ou un commentaire, l’app p
 - **Classement** : 7 jours, 30 jours ou depuis le début ; visible de tous dans un groupe public, des membres seulement dans un groupe privé. `GET /v1/groups/:id/leaderboard?period=7d|30d|all`.
 - **Épingler** : le propriétaire et les modérateurs épinglent jusqu’à 3 publications (`PATCH /v1/groups/:id/posts/:postId` avec `{ pinned }`).
 
+## Messages privés
+
+Comme sur Skool ou Discord, deux personnes peuvent s’écrire en privé (`src/server/message-service.ts`, migration 031, écrans `/messages` et `/conversation/:id`).
+
+- **Qui peut écrire à qui** : tout le monde peut écrire à un créateur (bouton « Écrire à … » sur sa boutique). Entre clients, il faut partager une communauté (bouton ✉ dans l’onglet « Membres »). Une fois la conversation ouverte, les deux peuvent répondre. Jamais si l’un a bloqué l’autre, ni si le compte n’est plus actif.
+- **Une conversation par paire** (`direct_conversations`, `user_a < user_b`). `GET /v1/messages?with=<userId>` retrouve celle qui existe.
+- **Non lus et « Vu »** : chaque personne a sa date de lecture. La boîte affiche le nombre de non lus, l’en-tête des accueils un badge, et la conversation « Vu » sous ton dernier message quand l’autre l’a lu.
+- **Notification** : « Nouveau message de … » seulement si le destinataire avait tout lu, pour ne pas l’inonder. Elle ouvre la conversation.
+- **Mise à jour** : la conversation se recharge toutes les 8 secondes quand elle est ouverte ; 50 messages par page, « Voir les messages plus anciens » pour remonter.
+- **Limites** : 2000 caractères par message, 20 messages par minute et 500 par jour et par personne.
+- **Sécurité** : un appui long sur un message reçu permet de le signaler (`direct_message`). Seules les deux personnes de la conversation peuvent le signaler ; l’admin le voit dans « Signalements », et un message masqué disparaît de la conversation. Celui qui bloque ne voit plus la conversation dans sa boîte.
+
+Routes : `GET|POST /v1/messages` (`{ userId, content }` démarre ou reprend), `GET /v1/messages/:id?before=<date>`, `POST /v1/messages/:id` (`{ content }`).
+
 ## Recherche globale
 
 L’onglet « Explorer » cherche partout. Au-dessus des formations et produits (`GET /v1/catalog`), il affiche les **créateurs**, les **communautés publiques** et les **prochains lives publics** qui correspondent (`GET /v1/search?q=`, `src/server/search-service.ts`, composant `GlobalSearchResults`).

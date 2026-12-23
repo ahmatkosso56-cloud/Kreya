@@ -54,6 +54,7 @@ export const contentTypeLabels: Record<string, string> = {
   review: 'Avis',
   lesson_question: 'Question de leçon',
   lesson_answer: 'Réponse de leçon',
+  direct_message: 'Message privé',
 };
 
 export const reportReasonLabels: Record<string, string> = {

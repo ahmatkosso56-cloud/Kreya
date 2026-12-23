@@ -143,6 +143,8 @@ function KreyaStack() {
           <Stack.Screen name="payment-result" options={{ title: 'Confirmation', headerBackVisible: false }} />
           <Stack.Screen name="transactions" options={{ title: 'Mes paiements' }} />
           <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+          <Stack.Screen name="messages" options={{ title: 'Messages' }} />
+          <Stack.Screen name="conversation/[id]" options={{ title: 'Conversation' }} />
           <Stack.Screen name="notification-settings" options={{ title: 'Préférences' }} />
           <Stack.Screen name="schedule-reminder" options={{ title: 'Nouveau rappel', presentation: 'modal' }} />
 

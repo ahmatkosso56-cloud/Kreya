@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-nati
 
 import { ContinueLearningCard } from '@/components/learning-cards';
 import { LiveTile } from '@/components/live-card';
+import { MessagesHeaderButton } from '@/components/message-button';
 import { ProductCard } from '@/components/product-card';
 import { SectionHeading } from '@/components/section-heading';
 import { Avatar } from '@/components/ui/avatar';
@@ -77,6 +78,7 @@ export default function ClientHomeScreen() {
               </View>
             </Pressable>
           </Link>
+          <MessagesHeaderButton />
           <Link href={'/notifications' as Href} asChild>
             <Pressable accessibilityRole="button" accessibilityLabel={unreadCount ? `Notifications, ${unreadCount} non lues` : 'Notifications'} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ fontSize: 18, fontWeight: '900', color: palette.ink }}>◷</Text>

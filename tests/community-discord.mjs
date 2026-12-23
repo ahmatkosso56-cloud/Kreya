@@ -241,6 +241,67 @@ const scenarios = {
     const { post: prefix } = await expectStatus(201, `/v1/groups/${group.id}/posts`, { method: 'POST', token: bob.token, body: { content: `Salut @${alice.name}9 !`, mentions: [alice.id] } });
     assert.deepEqual(prefix.mentions, [], '« @Nom9 » ne cite pas « Nom »');
   },
+
+  async 'messages privés : qui peut écrire, non lus, notifications, blocage et signalement'() {
+    const { owner, alice, bob } = await setup();
+    const stranger = await register('client', 'inconnu');
+    const notes = async (user) => (await sql`SELECT title, route FROM notifications WHERE user_id = ${user.id} AND title LIKE 'Nouveau message%' ORDER BY created_at`);
+
+    // Un inconnu peut écrire à un créateur, pas à un simple membre.
+    assert.equal((await request('/v1/messages', { method: 'POST', token: stranger.token, body: { userId: alice.id, content: 'Salut !' } })).data.code, 'CONTACT_NOT_ALLOWED');
+    assert.equal((await request('/v1/messages', { method: 'POST', token: alice.token, body: { userId: alice.id, content: 'Moi' } })).data.code, 'INVALID_RECIPIENT');
+    assert.equal((await request('/v1/messages', { method: 'POST', token: alice.token, body: { userId: bob.id, content: '   ' } })).data.code, 'INVALID_MESSAGE');
+    const toCreator = await expectStatus(201, '/v1/messages', { method: 'POST', token: stranger.token, body: { userId: owner.id, content: 'Bonjour, ta formation est-elle pour débutants ?' } });
+
+    // Alice et Bob partagent une communauté : ils peuvent s’écrire. Une seule conversation par paire.
+    const first = await expectStatus(201, '/v1/messages', { method: 'POST', token: alice.token, body: { userId: bob.id, content: 'Salut Bob, tu vends quoi ?' } });
+    const again = await expectStatus(201, '/v1/messages', { method: 'POST', token: alice.token, body: { userId: bob.id, content: 'Tu es là ?' } });
+    assert.equal(again.conversationId, first.conversationId);
+    assert.equal((await expectStatus(200, `/v1/messages?with=${alice.id}`, { token: bob.token })).conversationId, first.conversationId);
+    assert.equal((await notes(bob)).length, 1, 'une seule notification tant que Bob n’a pas lu');
+    assert.equal((await notes(bob))[0].route, `/conversation/${first.conversationId}`);
+
+    const inbox = await expectStatus(200, '/v1/messages', { token: bob.token });
+    assert.equal(inbox.unreadTotal, 2);
+    assert.equal(inbox.conversations[0].other.id, alice.id);
+    assert.equal(inbox.conversations[0].lastMessage.content, 'Tu es là ?');
+
+    // Bob lit : plus de non lus, Alice voit « Vu ». Il répond.
+    const thread = await expectStatus(200, `/v1/messages/${first.conversationId}`, { token: bob.token });
+    assert.deepEqual(thread.messages.map((item) => item.content), ['Salut Bob, tu vends quoi ?', 'Tu es là ?']);
+    assert.equal(thread.canReply, true);
+    assert.equal((await expectStatus(200, '/v1/messages', { token: bob.token })).unreadTotal, 0);
+    await expectStatus(201, `/v1/messages/${first.conversationId}`, { method: 'POST', token: bob.token, body: { content: 'Des bijoux faits main !' } });
+    const forAlice = await expectStatus(200, `/v1/messages/${first.conversationId}`, { token: alice.token });
+    assert.ok(Date.parse(forAlice.otherReadAt) >= Date.parse(forAlice.messages[1].createdAt), 'Alice voit que Bob a lu');
+    assert.equal(forAlice.other.name, bob.name);
+
+    // Personne d’autre n’ouvre la conversation, ni ne signale ses messages.
+    await expectStatus(404, `/v1/messages/${first.conversationId}`, { token: stranger.token });
+    await expectStatus(404, `/v1/messages/${first.conversationId}`, { method: 'POST', token: stranger.token, body: { content: 'Intrus' } });
+    assert.equal((await request('/v1/content-reports', { method: 'POST', token: stranger.token, body: { targetType: 'direct_message', targetId: first.message.id, reason: 'harassment' } })).status, 404);
+    assert.equal((await request('/v1/content-reports', { method: 'POST', token: bob.token, body: { targetType: 'direct_message', targetId: first.message.id, reason: 'harassment' } })).status, 201);
+
+    // Le créateur répond à la personne qui lui a écrit, et elle peut continuer.
+    await expectStatus(201, `/v1/messages/${toCreator.conversationId}`, { method: 'POST', token: owner.token, body: { content: 'Oui, on part de zéro.' } });
+    await expectStatus(201, `/v1/messages/${toCreator.conversationId}`, { method: 'POST', token: stranger.token, body: { content: 'Merci !' } });
+
+    // Bloquer coupe la conversation dans les deux sens et la cache de la boîte de celui qui bloque.
+    await expectStatus(200, '/v1/user-blocks', { method: 'POST', token: bob.token, body: { userId: alice.id, blocked: true } });
+    assert.equal((await request(`/v1/messages/${first.conversationId}`, { method: 'POST', token: alice.token, body: { content: 'Pourquoi ?' } })).data.code, 'RECIPIENT_BLOCKED');
+    assert.equal((await request(`/v1/messages/${first.conversationId}`, { method: 'POST', token: bob.token, body: { content: 'Non.' } })).data.code, 'RECIPIENT_BLOCKED');
+    assert.equal((await expectStatus(200, `/v1/messages/${first.conversationId}`, { token: alice.token })).canReply, false);
+    assert.equal((await expectStatus(200, '/v1/messages', { token: bob.token })).conversations.length, 0);
+
+    // Pas d’envoi en rafale.
+    const spam = await register('client', 'rafale');
+    const { conversationId } = await expectStatus(201, '/v1/messages', { method: 'POST', token: spam.token, body: { userId: owner.id, content: 'Message 1' } });
+    for (let index = 2; index <= 20; index += 1) await expectStatus(201, `/v1/messages/${conversationId}`, { method: 'POST', token: spam.token, body: { content: `Message ${index}` } });
+    assert.equal((await request(`/v1/messages/${conversationId}`, { method: 'POST', token: spam.token, body: { content: 'De trop' } })).status, 429);
+    const page = await expectStatus(200, `/v1/messages/${conversationId}`, { token: owner.token });
+    assert.equal(page.messages.length, 20);
+    assert.equal(page.hasMore, false);
+  },
 };
 
 let failed = 0;

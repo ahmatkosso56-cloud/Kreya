@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
 import { CreatorTrophies } from '@/components/creator-trophies';
+import { MessagesHeaderButton } from '@/components/message-button';
 import { SectionHeading } from '@/components/section-heading';
 import { palette } from '@/constants/kreya-theme';
 import { useCreatorProducts } from '@/hooks/use-creator-products';
@@ -65,6 +66,8 @@ export default function CreatorDashboardScreen() {
             Bonjour {user?.name} 👋🏾
           </Text>
         </View>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+        <MessagesHeaderButton background={palette.greenSoft} color={palette.green} />
         <Link href={'/notifications' as Href} asChild>
           <Pressable
             style={{
@@ -83,6 +86,7 @@ export default function CreatorDashboardScreen() {
             ) : null}
           </Pressable>
         </Link>
+        </View>
       </View>
 
       <View

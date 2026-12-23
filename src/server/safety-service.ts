@@ -2,7 +2,7 @@ import { database } from '@/server/database';
 import { ApiError } from '@/server/http';
 import type { BlockedUser, ReportReason, ReportTargetType } from '@/types/safety';
 
-const reportTypes: ReportTargetType[] = ['product', 'course', 'community_group', 'community_post', 'community_comment', 'review', 'lesson_question', 'lesson_answer'];
+const reportTypes: ReportTargetType[] = ['product', 'course', 'community_group', 'community_post', 'community_comment', 'review', 'lesson_question', 'lesson_answer', 'direct_message'];
 const reportReasons: ReportReason[] = ['scam', 'inappropriate', 'harassment', 'copyright', 'misinformation', 'other'];
 
 async function targetOwner(type: ReportTargetType, id: string) {
@@ -15,6 +15,7 @@ async function targetOwner(type: ReportTargetType, id: string) {
     review: 'SELECT user_id AS owner_id FROM reviews WHERE id::text = $1 LIMIT 1',
     lesson_question: 'SELECT author_id AS owner_id FROM lesson_questions WHERE id::text = $1 LIMIT 1',
     lesson_answer: 'SELECT author_id AS owner_id FROM lesson_answers WHERE id::text = $1 LIMIT 1',
+    direct_message: 'SELECT sender_id AS owner_id FROM direct_messages WHERE id::text = $1 LIMIT 1',
   };
   const rows = await database().query(queries[type], [id]) as { owner_id: string }[];
   if (!rows[0]) throw new ApiError(404, 'REPORT_TARGET_NOT_FOUND', 'Contenu introuvable.');
@@ -28,6 +29,10 @@ export async function reportContent(userId: string, value: unknown) {
   const details = typeof body.details === 'string' ? body.details.trim() : '';
   if (details.length > 1000) throw new ApiError(400, 'REPORT_TOO_LONG', 'Les détails ne peuvent pas dépasser 1000 caractères.');
   const ownerId = await targetOwner(body.targetType, body.targetId);
+  if (body.targetType === 'direct_message') {
+    const participant = await database().query('SELECT 1 FROM direct_messages m JOIN direct_conversations c ON c.id = m.conversation_id WHERE m.id::text = $1 AND $2 IN (c.user_a, c.user_b) LIMIT 1', [body.targetId, userId]);
+    if (!participant.length) throw new ApiError(404, 'REPORT_TARGET_NOT_FOUND', 'Contenu introuvable.');
+  }
   if (ownerId === userId) throw new ApiError(400, 'CANNOT_REPORT_OWN_CONTENT', 'Tu ne peux pas signaler ton propre contenu.');
   const daily = await database().query("SELECT COUNT(*) AS count FROM content_reports WHERE reporter_id = $1 AND created_at >= CURRENT_DATE", [userId]) as { count: string | number }[];
   if (Number(daily[0]?.count ?? 0) >= 20) throw new ApiError(429, 'REPORT_LIMIT_REACHED', 'Limite quotidienne de signalements atteinte.');

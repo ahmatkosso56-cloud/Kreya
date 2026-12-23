@@ -3,14 +3,14 @@ import { ApiError } from '@/server/http';
 import { notRestricted } from '@/server/moderation';
 import { notifyUser, notifyUsers } from '@/server/notification-service';
 import { communityLevels, levelFor } from '@/constants/community-levels';
-import type { CommunityChannel, CommunityComment, CommunityGroup, CommunityLeaderboard, CommunityPost, GroupVisibility, LeaderboardEntry, PostReaction, ReactionEmoji } from '@/types/community';
+import type { CommunityChannel, CommunityComment, CommunityGroup, CommunityLeaderboard, CommunityPost, GroupVisibility, LeaderboardEntry, Mention, PostReaction, ReactionEmoji } from '@/types/community';
 
 type GroupRow = { id: string; owner_id: string; name: string; description: string; visibility: GroupVisibility; accent: string; created_at: string | Date };
 type MemberRow = { group_id: string; user_id: string; role: 'owner' | 'moderator' | 'member' };
-type PostRow = { id: string; group_id: string; author_id: string; author_name: string; content: string; pinned: boolean; channel_id: string | null; edited_at: string | Date | null; created_at: string | Date; total: number | string };
+type PostRow = { id: string; group_id: string; author_id: string; author_name: string; content: string; pinned: boolean; channel_id: string | null; edited_at: string | Date | null; created_at: string | Date; total: number | string; mentions: string[] | null };
 type ChannelRow = { id: string; group_id: string; name: string; emoji: string; staff_only: boolean };
 type ReactionRow = { post_id: string; user_id: string; emoji: ReactionEmoji };
-type CommentRow = { id: string; post_id: string; author_id: string; author_name: string; content: string; created_at: string | Date };
+type CommentRow = { id: string; post_id: string; author_id: string; author_name: string; content: string; created_at: string | Date; mentions: string[] | null };
 type RequestRow = { group_id: string; user_id: string; user_name: string; created_at: string | Date };
 type LikeRow = { post_id: string; user_id: string };
 
@@ -27,6 +27,48 @@ function groupReactions(rows: ReactionRow[]): PostReaction[] {
   return [...byEmoji].map(([emoji, userIds]) => ({ emoji, userIds }));
 }
 
+/** Noms des comptes actifs, pour afficher les mentions (un compte supprimé n’est plus cité). */
+async function namesOf(ids: string[]) {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Map<string, string>();
+  const rows = await database().query("SELECT id, name FROM users WHERE id = ANY($1::uuid[]) AND status = 'active'", [unique]) as { id: string; name: string }[];
+  return new Map(rows.map((row) => [row.id, row.name]));
+}
+
+const MAX_MENTIONS = 10;
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** « @Awa » cite Awa, pas « Awa Diop » : la mention doit finir le mot. */
+const containsMention = (content: string, name: string) => new RegExp(`@${escapeRegExp(name)}(?![\\p{L}\\p{N}])`, 'iu').test(content);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Garde les mentions valables : des membres du groupe (animateur compris), autres que l’auteur,
+ * dont le texte contient bien « @Nom ». Au plus 10 par message.
+ */
+async function resolveMentions(groupId: string, authorId: string, content: string, raw: unknown): Promise<Mention[]> {
+  if (!Array.isArray(raw) || !raw.length) return [];
+  const ids = [...new Set(raw.filter((id): id is string => typeof id === 'string' && UUID.test(id) && id !== authorId))].slice(0, 30);
+  if (!ids.length) return [];
+  const rows = await database().query(
+    `SELECT u.id, u.name FROM users u
+     WHERE u.id = ANY($1::uuid[]) AND u.status = 'active'
+       AND (EXISTS (SELECT 1 FROM community_members m WHERE m.group_id = $2 AND m.user_id = u.id)
+         OR EXISTS (SELECT 1 FROM community_groups g WHERE g.id = $2 AND g.owner_id = u.id))`,
+    [ids, groupId],
+  ) as { id: string; name: string }[];
+  return rows
+    .filter((row) => containsMention(content, row.name))
+    .slice(0, MAX_MENTIONS)
+    .map((row) => ({ userId: row.id, name: row.name }));
+}
+
+async function notifyMentions(groupId: string, authorName: string, mentions: Mention[], content: string, postId: string, skip: string[] = []) {
+  const targets = mentions.map((mention) => mention.userId).filter((id) => !skip.includes(id));
+  if (!targets.length) return;
+  const group = await groupInfo(groupId);
+  await notifyUsers(targets, { title: `${authorName} te mentionne dans ${group.name}`, body: content.slice(0, 140), category: 'community', route: postRoute(groupId, postId) });
+}
+
 /** `postLimit` : nombre de messages envoyés par groupe (les épinglés d’abord, puis les plus récents). */
 // `before` : seulement les messages non épinglés plus anciens que cette date (« Voir les messages plus anciens »).
 async function hydrateGroups(rows: GroupRow[], userId: string | null, postLimit = POSTS_PER_GROUP, before: string | null = null): Promise<CommunityGroup[]> {
@@ -35,11 +77,11 @@ async function hydrateGroups(rows: GroupRow[], userId: string | null, postLimit 
   const members = await database().query('SELECT group_id, user_id, role FROM community_members WHERE group_id = ANY($1::uuid[])', [ids]) as MemberRow[];
   const readableIds = rows.filter((row) => row.visibility === 'public' || row.owner_id === userId || members.some((member) => member.group_id === row.id && member.user_id === userId)).map((row) => row.id);
   const posts = readableIds.length
-    ? await database().query(`SELECT * FROM (SELECT p.id, p.group_id, p.author_id, u.name AS author_name, p.content, p.pinned, p.channel_id, p.edited_at, p.created_at, row_number() OVER (PARTITION BY p.group_id ORDER BY p.pinned DESC, p.created_at DESC) AS position, COUNT(*) OVER (PARTITION BY p.group_id) AS total FROM community_posts p JOIN users u ON u.id = p.author_id WHERE p.group_id = ANY($1::uuid[]) AND ${notRestricted('community_post', 'p.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $2 AND b.blocked_id = p.author_id) AND ($4::timestamptz IS NULL OR (NOT p.pinned AND p.created_at < $4::timestamptz))) ranked WHERE position <= $3 ORDER BY pinned DESC, created_at DESC`, [readableIds, userId, postLimit, before]) as PostRow[]
+    ? await database().query(`SELECT * FROM (SELECT p.id, p.group_id, p.author_id, u.name AS author_name, p.content, p.pinned, p.channel_id, p.edited_at, p.created_at, p.mentions, row_number() OVER (PARTITION BY p.group_id ORDER BY p.pinned DESC, p.created_at DESC) AS position, COUNT(*) OVER (PARTITION BY p.group_id) AS total FROM community_posts p JOIN users u ON u.id = p.author_id WHERE p.group_id = ANY($1::uuid[]) AND ${notRestricted('community_post', 'p.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $2 AND b.blocked_id = p.author_id) AND ($4::timestamptz IS NULL OR (NOT p.pinned AND p.created_at < $4::timestamptz))) ranked WHERE position <= $3 ORDER BY pinned DESC, created_at DESC`, [readableIds, userId, postLimit, before]) as PostRow[]
     : [];
   const postIds = posts.map((post) => post.id);
   const comments = postIds.length
-    ? await database().query(`SELECT c.id, c.post_id, c.author_id, u.name AS author_name, c.content, c.created_at FROM community_comments c JOIN users u ON u.id = c.author_id WHERE c.post_id = ANY($1::uuid[]) AND ${notRestricted('community_comment', 'c.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $2 AND b.blocked_id = c.author_id) ORDER BY c.created_at`, [postIds, userId]) as CommentRow[]
+    ? await database().query(`SELECT c.id, c.post_id, c.author_id, u.name AS author_name, c.content, c.created_at, c.mentions FROM community_comments c JOIN users u ON u.id = c.author_id WHERE c.post_id = ANY($1::uuid[]) AND ${notRestricted('community_comment', 'c.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $2 AND b.blocked_id = c.author_id) ORDER BY c.created_at`, [postIds, userId]) as CommentRow[]
     : [];
   const likes = postIds.length
     ? await database().query('SELECT post_id, user_id FROM community_post_likes WHERE post_id = ANY($1::uuid[])', [postIds]) as LikeRow[]
@@ -47,6 +89,8 @@ async function hydrateGroups(rows: GroupRow[], userId: string | null, postLimit 
   const reactions = postIds.length
     ? await database().query('SELECT post_id, user_id, emoji FROM community_post_reactions WHERE post_id = ANY($1::uuid[]) ORDER BY created_at', [postIds]) as ReactionRow[]
     : [];
+  const mentionNames = await namesOf([...posts.flatMap((post) => post.mentions ?? []), ...comments.flatMap((comment) => comment.mentions ?? [])]);
+  const mentionsOf = (ids: string[] | null) => (ids ?? []).flatMap((id) => mentionNames.has(id) ? [{ userId: id, name: mentionNames.get(id)! }] : []);
   const channels = readableIds.length
     ? await database().query('SELECT id, group_id, name, emoji, staff_only FROM community_channels WHERE group_id = ANY($1::uuid[]) ORDER BY position, created_at', [readableIds]) as ChannelRow[]
     : [];
@@ -89,11 +133,13 @@ async function hydrateGroups(rows: GroupRow[], userId: string | null, postLimit 
         authorName: comment.author_name,
         content: comment.content,
         createdAt: new Date(comment.created_at).toISOString(),
+        mentions: mentionsOf(comment.mentions),
       })),
       pinned: post.pinned,
       channelId: post.channel_id,
       editedAt: post.edited_at ? new Date(post.edited_at).toISOString() : null,
       reactions: groupReactions(reactions.filter((reaction) => reaction.post_id === post.id)),
+      mentions: mentionsOf(post.mentions),
     })),
     createdAt: new Date(row.created_at).toISOString(),
   }));
@@ -159,6 +205,7 @@ export async function requireMember(groupId: string, userId: string) {
 }
 
 const groupRoute = (groupId: string) => `/group/${groupId}`;
+const postRoute = (groupId: string, postId: string) => `/post/${postId}?groupId=${groupId}`;
 
 async function userName(userId: string) {
   const rows = await database()`SELECT name FROM users WHERE id = ${userId}` as { name: string }[];
@@ -225,11 +272,14 @@ export async function addPost(groupId: string, userId: string, value: unknown) {
     if (channels[0].staff_only && role === 'member') throw new ApiError(403, 'STAFF_ONLY_CHANNEL', 'Seule l’équipe de la communauté publie dans ce salon.');
     isAnnouncement = channels[0].staff_only;
   }
-  const rows = await database().query('INSERT INTO community_posts (group_id, author_id, content, channel_id) VALUES ($1, $2, $3, $4) RETURNING id, content, pinned, created_at', [groupId, userId, content, channelId]) as { id: string; content: string; pinned: boolean; created_at: string | Date }[];
+  const mentions = await resolveMentions(groupId, userId, content, (value as { mentions?: unknown })?.mentions);
+  const rows = await database().query('INSERT INTO community_posts (group_id, author_id, content, channel_id, mentions) VALUES ($1, $2, $3, $4, $5::uuid[]) RETURNING id, content, pinned, created_at', [groupId, userId, content, channelId, mentions.map((mention) => mention.userId)]) as { id: string; content: string; pinned: boolean; created_at: string | Date }[];
   const users = await database().query('SELECT name FROM users WHERE id = $1', [userId]) as { name: string }[];
   const row = rows[0];
+  // Une annonce prévient déjà tout le monde : pas de seconde notification pour les mentions.
   if (isAnnouncement) await announceToMembers(groupId, userId, content);
-  return { id: row.id, authorId: userId, authorName: users[0].name, content: row.content, createdAt: new Date(row.created_at).toISOString(), likedBy: [], comments: [], pinned: row.pinned, channelId, reactions: [] } satisfies CommunityPost;
+  else await notifyMentions(groupId, users[0].name, mentions, content, row.id);
+  return { id: row.id, authorId: userId, authorName: users[0].name, content: row.content, createdAt: new Date(row.created_at).toISOString(), likedBy: [], comments: [], pinned: row.pinned, channelId, reactions: [], mentions } satisfies CommunityPost;
 }
 
 /** Un message dans un salon d’annonces prévient tous les membres, sauf son auteur. */
@@ -245,11 +295,14 @@ export async function editPost(groupId: string, postId: string, userId: string, 
   await requireMember(groupId, userId);
   const content = typeof (value as { content?: unknown })?.content === 'string' ? (value as { content: string }).content.trim() : '';
   if (content.length < 2 || content.length > 5000) throw new ApiError(400, 'INVALID_CONTENT', 'Publication invalide.');
-  const posts = await database().query('SELECT author_id FROM community_posts WHERE id = $1 AND group_id = $2', [postId, groupId]) as { author_id: string }[];
+  const posts = await database().query('SELECT author_id, mentions FROM community_posts WHERE id = $1 AND group_id = $2', [postId, groupId]) as { author_id: string; mentions: string[] | null }[];
   if (!posts[0]) throw new ApiError(404, 'POST_NOT_FOUND', 'Publication introuvable.');
   if (posts[0].author_id !== userId) throw new ApiError(403, 'AUTHOR_ONLY', 'Seul l’auteur peut modifier ce message.');
-  const rows = await database().query('UPDATE community_posts SET content = $1, edited_at = now(), updated_at = now() WHERE id = $2 RETURNING edited_at', [content, postId]) as { edited_at: string | Date }[];
-  return { content, editedAt: new Date(rows[0].edited_at).toISOString() };
+  const mentions = await resolveMentions(groupId, userId, content, (value as { mentions?: unknown })?.mentions);
+  const rows = await database().query('UPDATE community_posts SET content = $1, mentions = $2::uuid[], edited_at = now(), updated_at = now() WHERE id = $3 RETURNING edited_at', [content, mentions.map((mention) => mention.userId), postId]) as { edited_at: string | Date }[];
+  // Seules les personnes ajoutées par la modification sont prévenues.
+  await notifyMentions(groupId, await userName(userId), mentions, content, postId, posts[0].mentions ?? []);
+  return { content, editedAt: new Date(rows[0].edited_at).toISOString(), mentions };
 }
 
 export async function togglePostLike(groupId: string, postId: string, userId: string) {
@@ -271,10 +324,13 @@ export async function addComment(groupId: string, postId: string, userId: string
   if (content.length < 2 || content.length > 2000) throw new ApiError(400, 'INVALID_CONTENT', 'Commentaire invalide.');
   const posts = await database().query(`SELECT author_id FROM community_posts WHERE id = $1 AND group_id = $2 AND ${notRestricted('community_post', 'community_posts.id')} LIMIT 1`, [postId, groupId]) as { author_id: string }[];
   if (!posts.length) throw new ApiError(404, 'POST_NOT_FOUND', 'Publication introuvable.');
-  const rows = await database().query('INSERT INTO community_comments (post_id, author_id, content) VALUES ($1, $2, $3) RETURNING id, content, created_at', [postId, userId, content]) as { id: string; content: string; created_at: string | Date }[];
+  const mentions = await resolveMentions(groupId, userId, content, (value as { mentions?: unknown })?.mentions);
+  const rows = await database().query('INSERT INTO community_comments (post_id, author_id, content, mentions) VALUES ($1, $2, $3, $4::uuid[]) RETURNING id, content, created_at', [postId, userId, content, mentions.map((mention) => mention.userId)]) as { id: string; content: string; created_at: string | Date }[];
   const users = await database().query('SELECT name FROM users WHERE id = $1', [userId]) as { name: string }[];
-  if (posts[0].author_id !== userId) await notifyUser(posts[0].author_id, { title: `${users[0].name} a commenté ta publication`, body: content.slice(0, 140), category: 'community', route: groupRoute(groupId) });
-  return { id: rows[0].id, authorId: userId, authorName: users[0].name, content: rows[0].content, createdAt: new Date(rows[0].created_at).toISOString() } satisfies CommunityComment;
+  if (posts[0].author_id !== userId) await notifyUser(posts[0].author_id, { title: `${users[0].name} a commenté ta publication`, body: content.slice(0, 140), category: 'community', route: postRoute(groupId, postId) });
+  // L’auteur du message est déjà prévenu du commentaire.
+  await notifyMentions(groupId, users[0].name, mentions, content, postId, [posts[0].author_id]);
+  return { id: rows[0].id, authorId: userId, authorName: users[0].name, content: rows[0].content, createdAt: new Date(rows[0].created_at).toISOString(), mentions } satisfies CommunityComment;
 }
 
 export async function deletePost(groupId: string, postId: string, userId: string) {

@@ -54,6 +54,15 @@ Sans compte, on peut parcourir l’annuaire des communautés et lire une communa
 | `GET /v1/groups/:id/members` | Membres, rôle, points et niveau |
 | `PATCH` / `DELETE /v1/groups/:id/members/:userId` | `{ role: 'moderator' \| 'member' }` / retirer du groupe |
 
+### Mentions « @ »
+
+En tapant « @ » dans un message, une modification ou un commentaire, l’app propose les membres de la communauté (`useMentionDraft` et `MentionSuggestions` dans `src/components/community/mentions.tsx`). Le texte garde « @Nom complet » ; l’app envoie aussi la liste des personnes citées (`mentions`, des identifiants).
+
+- Le serveur ne garde que les **membres du groupe** (animateur compris), sans l’auteur, dont « @Nom » figure bien dans le texte et finit le mot (« @Awa » ne cite pas « Awa Diop »). Au plus 10 par message. La liste est enregistrée dans `community_posts.mentions` et `community_comments.mentions` (migration 027).
+- Chaque personne citée reçoit une notification « … te mentionne dans … » qui ouvre le message. Une modification ne prévient que les personnes ajoutées. Un commentaire ne prévient pas deux fois l’auteur du message (il reçoit déjà « a commenté »). Une annonce prévient déjà tous les membres : pas de notification de mention en plus.
+- Dans le fil, les mentions sont surlignées ; un message qui me cite a un bandeau jaune « On te mentionne dans ce message ».
+- Les notifications de commentaire ouvrent maintenant la page du message, plus seulement la communauté.
+
 ### Points et classement
 
 - **Points** : publication 2 points, commentaire 1 point, « J’aime » reçu d’un autre membre 1 point. Les points se recalculent à chaque affichage ; rien n’est stocké.

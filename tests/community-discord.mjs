@@ -190,6 +190,57 @@ const scenarios = {
     assert.deepEqual([middle.posts.length, middle.hasMore, middle.posts[0].content], [50, true, 'Message 101']);
     assert.equal((await request(`/v1/groups/${group.id}/posts?before=hier`)).data.code, 'INVALID_CURSOR');
   },
+  async 'mentions : membres cités, prévenus une fois, intrus ignorés'() {
+    const { owner, alice, bob, group, view } = await setup();
+    const outsider = await register('client', 'dehors');
+    const mentionNotes = async (user) => (await sql`SELECT title, route FROM notifications WHERE user_id = ${user.id} AND title ILIKE '%te mentionne%'`);
+    const content = `Bravo @${alice.name} ! Et merci @${outsider.name} et @${owner.name}`;
+    // Alice et l’animateur sont membres ; l’intrus n’est pas dans le groupe ; l’auteur ne se cite pas lui-même.
+    const { post } = await expectStatus(201, `/v1/groups/${group.id}/posts`, { method: 'POST', token: bob.token, body: { content, mentions: [alice.id, outsider.id, owner.id, bob.id, 'pas-un-id'] } });
+    assert.deepEqual(post.mentions.map((item) => item.userId).sort(), [alice.id, owner.id].sort());
+    assert.equal((await mentionNotes(alice)).length, 1);
+    assert.equal((await mentionNotes(alice))[0].route, `/post/${post.id}?groupId=${group.id}`, 'la notification ouvre le message');
+    assert.equal((await mentionNotes(outsider)).length, 0);
+    assert.equal((await mentionNotes(bob)).length, 0);
+
+    // Une mention dont le nom n’est pas dans le texte est ignorée.
+    const { post: sneaky } = await expectStatus(201, `/v1/groups/${group.id}/posts`, { method: 'POST', token: bob.token, body: { content: 'Message sans nom cité.', mentions: [alice.id] } });
+    assert.deepEqual(sneaky.mentions, []);
+
+    const loaded = (await view(alice)).posts.find((item) => item.id === post.id);
+    assert.deepEqual(loaded.mentions.map((item) => item.name).sort(), [alice.name, owner.name].sort(), 'le fil renvoie les noms cités');
+
+    // Modifier : seule la personne ajoutée est prévenue.
+    const edited = await expectStatus(200, `/v1/groups/${group.id}/posts/${post.id}`, { method: 'PATCH', token: bob.token, body: { content: `${content} — merci aussi @${owner.name}`, mentions: [alice.id, owner.id] } });
+    assert.equal(edited.post.mentions.length, 2);
+    assert.equal((await mentionNotes(alice)).length, 1, 'Alice n’est pas prévenue deux fois');
+    assert.equal((await mentionNotes(owner)).length, 1);
+    const { post: plain } = await expectStatus(201, `/v1/groups/${group.id}/posts`, { method: 'POST', token: bob.token, body: { content: 'Qui vient au live de ce soir ?' } });
+    await expectStatus(200, `/v1/groups/${group.id}/posts/${plain.id}`, { method: 'PATCH', token: bob.token, body: { content: `Qui vient au live de ce soir ? @${alice.name}`, mentions: [alice.id] } });
+    assert.equal((await mentionNotes(alice)).length, 2, 'ajoutée par la modification : prévenue');
+
+    // Commentaire : l’auteur du message reçoit seulement « a commenté », la personne citée est prévenue.
+    const { comment } = await expectStatus(201, `/v1/groups/${group.id}/posts/${post.id}/comments`, { method: 'POST', token: alice.token, body: { content: `Merci @${bob.name} et @${owner.name} !`, mentions: [bob.id, owner.id] } });
+    assert.equal(comment.mentions.length, 2);
+    assert.equal((await mentionNotes(bob)).length, 0, 'l’auteur du message n’a pas deux notifications');
+    assert.equal((await mentionNotes(owner)).length, 2);
+    const commented = await sql`SELECT route FROM notifications WHERE user_id = ${bob.id} AND title ILIKE '%a commenté%'`;
+    assert.equal(commented[0].route, `/post/${post.id}?groupId=${group.id}`);
+    const reloaded = (await view(owner)).posts.find((item) => item.id === post.id);
+    assert.equal(reloaded.comments[0].mentions.length, 2);
+
+    // Annonce : les membres sont déjà prévenus, pas de notification de mention en plus.
+    const { channel } = await expectStatus(201, `/v1/groups/${group.id}/channels`, { method: 'POST', token: owner.token, body: { name: 'annonces', emoji: '📣', staffOnly: true } });
+    await expectStatus(201, `/v1/groups/${group.id}/posts`, { method: 'POST', token: owner.token, body: { content: `Live demain, @${alice.name} tu présentes !`, channelId: channel.id, mentions: [alice.id] } });
+    assert.equal((await mentionNotes(alice)).length, 2);
+    assert.equal((await sql`SELECT COUNT(*)::int AS count FROM notifications WHERE user_id = ${alice.id} AND title ILIKE '%Annonce%'`)[0].count, 1);
+
+    // « @Nom9 » ne cite pas « Nom ».
+    const { post: longer } = await expectStatus(201, `/v1/groups/${group.id}/posts`, { method: 'POST', token: bob.token, body: { content: `Salut @${alice.name}9 et @${alice.name}, ça va ?`, mentions: [alice.id] } });
+    assert.equal(longer.mentions.length, 1, 'cité une fois, malgré un nom plus long dans le texte');
+    const { post: prefix } = await expectStatus(201, `/v1/groups/${group.id}/posts`, { method: 'POST', token: bob.token, body: { content: `Salut @${alice.name}9 !`, mentions: [alice.id] } });
+    assert.deepEqual(prefix.mentions, [], '« @Nom9 » ne cite pas « Nom »');
+  },
 };
 
 let failed = 0;

@@ -2,7 +2,7 @@ import { demoGroups } from '@/data/demo-groups';
 import { useRemoteLoad } from '@/hooks/use-remote-load';
 import { useStoredState } from '@/hooks/use-stored-state';
 import { useSession } from '@/providers/session-provider';
-import type { CommunityChannel, CommunityGroup, CommunityPost, GroupVisibility, ReactionEmoji } from '@/types/community';
+import type { CommunityChannel, CommunityGroup, CommunityPost, GroupVisibility, Mention, ReactionEmoji } from '@/types/community';
 import { communityApi } from '@/utils/community-api';
 import { liveApi } from '@/utils/live-api';
 import { safetyApi } from '@/utils/safety-api';
@@ -88,9 +88,9 @@ export function useCommunities(focusGroupId?: string) {
     }));
   }
 
-  async function addPost(groupId: string, content: string, channelId: string | null = null) {
+  async function addPost(groupId: string, content: string, channelId: string | null = null, mentions: Mention[] = []) {
     if (!user) return;
-    const post: CommunityPost = remoteEnabled ? await communityApi.addPost(groupId, content, channelId) : {
+    const post: CommunityPost = remoteEnabled ? await communityApi.addPost(groupId, content, channelId, mentions) : {
       id: `post-${Date.now()}`,
       authorId: user.id,
       authorName: user.name,
@@ -101,6 +101,7 @@ export function useCommunities(focusGroupId?: string) {
       pinned: false,
       channelId,
       reactions: [],
+      mentions,
     };
     patchGroup(groupId, (group) => ({ ...group, postCount: (group.postCount ?? group.posts.length) + 1, posts: [...group.posts.filter((item) => item.pinned), post, ...group.posts.filter((item) => !item.pinned)] }));
   }
@@ -112,14 +113,15 @@ export function useCommunities(focusGroupId?: string) {
     patchPost(groupId, postId, (post) => ({ ...post, likedBy: liked ? [...new Set([...post.likedBy, user.id])] : post.likedBy.filter((id) => id !== user.id) }));
   }
 
-  async function addComment(groupId: string, postId: string, content: string) {
+  async function addComment(groupId: string, postId: string, content: string, mentions: Mention[] = []) {
     if (!user) return;
-    const comment = remoteEnabled ? await communityApi.addComment(groupId, postId, content) : {
+    const comment = remoteEnabled ? await communityApi.addComment(groupId, postId, content, mentions) : {
       id: `comment-${Date.now()}`,
       authorId: user.id,
       authorName: user.name,
       content,
       createdAt: new Date().toISOString(),
+      mentions,
     };
     patchPost(groupId, postId, (post) => ({ ...post, comments: [...post.comments, comment] }));
   }
@@ -180,8 +182,8 @@ export function useCommunities(focusGroupId?: string) {
   }
 
   /** L’auteur corrige son message. */
-  async function editPost(groupId: string, postId: string, content: string) {
-    const result = remoteEnabled ? await communityApi.editPost(groupId, postId, content) : { content, editedAt: new Date().toISOString() };
+  async function editPost(groupId: string, postId: string, content: string, mentions: Mention[] = []) {
+    const result = remoteEnabled ? await communityApi.editPost(groupId, postId, content, mentions) : { content, editedAt: new Date().toISOString(), mentions };
     patchPost(groupId, postId, (post) => ({ ...post, ...result }));
   }
 

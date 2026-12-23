@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { LevelBadge } from '@/components/community/level-badge';
+import { MentionSuggestions, MentionText, mentionsMe, useMentionDraft, type MentionCandidate } from '@/components/community/mentions';
 import { Avatar } from '@/components/ui/avatar';
 import { Pill } from '@/components/ui/pill';
 import { palette, softShadow } from '@/constants/kreya-theme';
 import { relativeTime } from '@/utils/relative-time';
-import { generalChannel, reactionEmojis, type CommunityChannel, type CommunityGroup, type CommunityPost, type MemberRole, type ReactionEmoji } from '@/types/community';
+import { generalChannel, reactionEmojis, type CommunityChannel, type CommunityGroup, type CommunityPost, type MemberRole, type Mention, type ReactionEmoji } from '@/types/community';
 
 const relative = relativeTime;
 
@@ -24,11 +25,13 @@ type Props = {
   onChannel: (channelId: string | null) => void;
   onCreateChannel: (input: { name: string; emoji: string; staffOnly: boolean }) => Promise<void>;
   onDeleteChannel: (channel: CommunityChannel) => void;
-  onPublish: (content: string, channelId: string | null) => Promise<void>;
+  /** Membres qu’on peut citer avec « @ ». */
+  members: MentionCandidate[];
+  onPublish: (content: string, channelId: string | null, mentions: Mention[]) => Promise<void>;
   onLike: (postId: string) => void;
   onReact: (postId: string, emoji: ReactionEmoji) => void;
   onPin: (post: CommunityPost) => void;
-  onEdit: (post: CommunityPost, content: string) => Promise<void>;
+  onEdit: (post: CommunityPost, content: string, mentions: Mention[]) => Promise<void>;
   onDelete: (post: CommunityPost) => void;
   /** Messages non lus par salon (clé : id du salon, « general » pour général). */
   unread: Map<string, number>;
@@ -39,7 +42,7 @@ type Props = {
 
 const channelEmojis = ['#', '📣', '👋', '💬', '❓', '🎯', '💡', '🏆', '📚', '🎥', '🛍️', '🎉'];
 
-export function GroupFeed({ group, userId, userName, canPost, canModerate, levels, roles, now, channel, onChannel, onCreateChannel, onDeleteChannel, onPublish, onLike, onReact, onPin, onEdit, onDelete, unread, hasOlder, onLoadOlder }: Props) {
+export function GroupFeed({ group, userId, userName, canPost, canModerate, levels, roles, now, channel, onChannel, onCreateChannel, onDeleteChannel, members, onPublish, onLike, onReact, onPin, onEdit, onDelete, unread, hasOlder, onLoadOlder }: Props) {
   const [content, setContent] = useState('');
   const [isPosting, setIsPosting] = useState(false);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
@@ -49,6 +52,9 @@ export function GroupFeed({ group, userId, userName, canPost, canModerate, level
   const [editError, setEditError] = useState<string | null>(null);
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const [olderError, setOlderError] = useState<string | null>(null);
+  const composerMentions = useMentionDraft(members, userId);
+  const editMentions = useMentionDraft(members, userId);
+  const composerSuggestions = composerMentions.suggestionsFor(content);
 
   async function loadOlder() {
     setIsLoadingOlder(true); setOlderError(null);
@@ -60,7 +66,7 @@ export function GroupFeed({ group, userId, userName, canPost, canModerate, level
   async function saveEdit(post: CommunityPost) {
     if (!editing || editing.draft.trim().length < 2) return;
     setIsSaving(true); setEditError(null);
-    try { await onEdit(post, editing.draft.trim()); setEditing(null); }
+    try { await onEdit(post, editing.draft.trim(), editMentions.mentionsIn(editing.draft)); setEditing(null); }
     catch (caught) { setEditError(caught instanceof Error ? caught.message : 'Modification impossible.'); }
     finally { setIsSaving(false); }
   }
@@ -75,7 +81,7 @@ export function GroupFeed({ group, userId, userName, canPost, canModerate, level
   async function publish() {
     if (!ready) return;
     setIsPosting(true);
-    try { await onPublish(content.trim(), current.id); setContent(''); } finally { setIsPosting(false); }
+    try { await onPublish(content.trim(), current.id, composerMentions.mentionsIn(content)); setContent(''); composerMentions.reset(); } finally { setIsPosting(false); }
   }
 
   return (
@@ -100,8 +106,9 @@ export function GroupFeed({ group, userId, userName, canPost, canModerate, level
             <Avatar name={userName ?? 'Moi'} size={38} />
             <TextInput accessibilityLabel="Nouvelle publication" value={content} onChangeText={setContent} placeholder={current.id ? `Écrire dans ${current.emoji} ${current.name}…` : 'Partage une idée, une question ou une victoire…'} placeholderTextColor="#8A958F" multiline textAlignVertical="top" style={{ flex: 1, minHeight: 64, paddingTop: 8, color: palette.ink, fontSize: 15 }} />
           </View>
+          <MentionSuggestions suggestions={composerSuggestions} onPick={(candidate) => setContent((text) => composerMentions.pick(text, candidate))} />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ color: palette.muted, fontSize: 12 }}>+2 points par publication</Text>
+            <Text style={{ color: palette.muted, fontSize: 12 }}>+2 points · tape @ pour citer un membre</Text>
             <Pressable accessibilityRole="button" onPress={() => void publish()} disabled={!ready || isPosting} style={{ paddingHorizontal: 18, paddingVertical: 10, borderRadius: 99, backgroundColor: ready ? palette.coral : '#C8CECA' }}>
               <Text style={{ color: palette.white, fontWeight: '900' }}>{isPosting ? 'Envoi…' : 'Publier'}</Text>
             </Pressable>
@@ -116,8 +123,10 @@ export function GroupFeed({ group, userId, userName, canPost, canModerate, level
         const level = levels.get(post.authorId);
         const role = post.authorId === group.ownerId ? 'owner' : roles.get(post.authorId);
         const reactions = post.reactions ?? [];
+        const isMentioned = mentionsMe(post.mentions, userId);
         return (
-          <View key={post.id} style={{ padding: 16, gap: 12, borderRadius: 22, backgroundColor: palette.white, borderWidth: 1, borderColor: post.pinned ? palette.yellow : palette.line, boxShadow: softShadow }}>
+          <View key={post.id} style={{ padding: 16, gap: 12, borderRadius: 22, backgroundColor: isMentioned ? '#FFFBEF' : palette.white, borderWidth: 1, borderColor: post.pinned || isMentioned ? palette.yellow : palette.line, borderLeftWidth: isMentioned ? 5 : 1, boxShadow: softShadow }}>
+            {isMentioned ? <Text style={{ color: '#7A5A0C', fontSize: 12, fontWeight: '900' }}>@ On te mentionne dans ce message</Text> : null}
             {post.pinned ? <Pill label="📌 ÉPINGLÉE" tone="yellow" /> : null}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
               <View>
@@ -140,7 +149,7 @@ export function GroupFeed({ group, userId, userName, canPost, canModerate, level
             {menuFor === post.id ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {canModerate ? <MenuAction label={post.pinned ? '📌 Détacher' : '📌 Épingler'} onPress={() => { setMenuFor(null); onPin(post); }} /> : null}
-                {post.authorId === userId ? <MenuAction label="✎ Modifier" onPress={() => { setMenuFor(null); setEditError(null); setEditing({ id: post.id, draft: post.content }); }} /> : null}
+                {post.authorId === userId ? <MenuAction label="✎ Modifier" onPress={() => { setMenuFor(null); setEditError(null); editMentions.seed(post.mentions ?? []); setEditing({ id: post.id, draft: post.content }); }} /> : null}
                 {post.authorId === userId || canModerate ? <MenuAction label="Supprimer" danger onPress={() => { setMenuFor(null); onDelete(post); }} /> : null}
                 {post.authorId !== userId ? (
                   <Link href={{ pathname: '/report-content', params: { targetType: 'community_post', targetId: post.id, title: post.content.slice(0, 80) } } as unknown as Href} asChild>
@@ -154,6 +163,7 @@ export function GroupFeed({ group, userId, userName, canPost, canModerate, level
             {editing?.id === post.id ? (
               <View style={{ gap: 8 }}>
                 <TextInput accessibilityLabel="Modifier le message" value={editing.draft} onChangeText={(draft) => setEditing({ id: post.id, draft })} multiline autoFocus textAlignVertical="top" style={{ minHeight: 80, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: palette.blue, color: palette.ink, fontSize: 15, lineHeight: 22 }} />
+                <MentionSuggestions suggestions={editMentions.suggestionsFor(editing.draft)} onPick={(candidate) => setEditing({ id: post.id, draft: editMentions.pick(editing.draft, candidate) })} />
                 {editError ? <Text accessibilityRole="alert" style={{ color: palette.danger, fontWeight: '800' }}>{editError}</Text> : null}
                 <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
                   <MenuAction label="Annuler" onPress={() => setEditing(null)} />
@@ -163,7 +173,7 @@ export function GroupFeed({ group, userId, userName, canPost, canModerate, level
                 </View>
               </View>
             ) : (
-              <Text selectable style={{ color: palette.ink, fontSize: 15, lineHeight: 23 }}>{post.content}</Text>
+              <MentionText content={post.content} mentions={post.mentions} userId={userId} style={{ color: palette.ink, fontSize: 15, lineHeight: 23 }} />
             )}
             {reactions.length || pickerFor === post.id ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>

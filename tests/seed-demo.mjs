@@ -73,6 +73,9 @@ export async function seedDemo(api, databaseUrl) {
   const { post: win } = await call(`/v1/groups/${openGroup.id}/posts`, { ...buyer, body: { content: 'Trois commandes cette semaine grâce à mes nouvelles photos 🎉', channelId: wins.id } });
   for (const [who, emoji] of [[host, '🎉'], [creator, '🎉'], [creator, '🔥']]) await call(`/v1/groups/${openGroup.id}/posts/${win.id}/reactions`, { ...who, body: { emoji } });
   await call(`/v1/groups/${openGroup.id}/posts/${postIds[2]}/reactions`, { ...buyer, body: { emoji: '👍' } });
+  // Une mention : Mariam est citée et prévenue.
+  const { post: shoutout } = await call(`/v1/groups/${openGroup.id}/posts`, { ...host, body: { content: 'Coup de chapeau à @Mariam Diallo pour ses photos produits 👏 @Aïcha Digital, tu pourras lui donner tes astuces de lumière ?', mentions: [mariam.user.id, aicha.user.id] } });
+  await call(`/v1/groups/${openGroup.id}/posts/${shoutout.id}/comments`, { ...creator, body: { content: 'Avec plaisir ! @Mariam Diallo, on en parle au live de ce soir.', mentions: [mariam.user.id] } });
 
   // Trois lives : un qui a commencé, un réservé à la communauté, un payant.
   const inHours = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString();

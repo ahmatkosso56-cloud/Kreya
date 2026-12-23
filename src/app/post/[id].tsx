@@ -2,13 +2,16 @@ import { Link, router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
+import { MentionSuggestions, MentionText, useMentionDraft, type MentionCandidate } from '@/components/community/mentions';
 import { LoadingView, StateMessage } from '@/components/state-message';
 import { Avatar } from '@/components/ui/avatar';
 import { Pill } from '@/components/ui/pill';
 import { layout, palette, softShadow } from '@/constants/kreya-theme';
 import { useCommunities } from '@/hooks/use-communities';
 import { useNowOnce } from '@/hooks/use-now';
+import { useRemoteLoad } from '@/hooks/use-remote-load';
 import { useSession } from '@/providers/session-provider';
+import { communityApi } from '@/utils/community-api';
 import { confirmAction } from '@/utils/confirm';
 import { setPendingRoute } from '@/utils/home-route';
 import { relativeTime } from '@/utils/relative-time';
@@ -21,6 +24,10 @@ export default function PostScreen() {
   const [comment, setComment] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Membres qu’on peut citer avec « @ » dans un commentaire.
+  const [members, setMembers] = useState<MentionCandidate[]>([]);
+  useRemoteLoad(communityApi.enabled && user && groupId ? `post-mentions.${groupId}` : null, () => communityApi.members(groupId), setMembers);
+  const mentions = useMentionDraft(members, user?.id);
   const group = groups.find((item) => item.id === groupId);
   const post = group?.posts.find((item) => item.id === id);
 
@@ -35,7 +42,7 @@ export default function PostScreen() {
   async function submitComment() {
     if (!ready) return;
     setError(null); setIsSending(true);
-    try { await addComment(group!.id, post!.id, comment.trim()); setComment(''); }
+    try { await addComment(group!.id, post!.id, comment.trim(), mentions.mentionsIn(comment)); setComment(''); mentions.reset(); }
     catch (caught) { setError(caught instanceof Error ? caught.message : 'Commentaire impossible.'); }
     finally { setIsSending(false); }
   }
@@ -83,7 +90,7 @@ export default function PostScreen() {
               <Text style={{ color: palette.muted, fontSize: 12 }}>{relativeTime(post.createdAt, now)}{post.editedAt ? ' · modifié' : ''}</Text>
             </View>
           </View>
-          <Text selectable style={{ color: palette.ink, fontSize: 16, lineHeight: 25 }}>{post.content}</Text>
+          <MentionText content={post.content} mentions={post.mentions} userId={user?.id} style={{ color: palette.ink, fontSize: 16, lineHeight: 25 }} />
           {post.reactions?.length ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {post.reactions.map((reaction) => (
@@ -128,7 +135,7 @@ export default function PostScreen() {
                 {roleOf(item.authorId)}
                 <Text style={{ color: palette.muted, fontSize: 11 }}>{relativeTime(item.createdAt, now)}</Text>
               </View>
-              <Text selectable style={{ color: palette.ink, lineHeight: 21 }}>{item.content}</Text>
+              <MentionText content={item.content} mentions={item.mentions} userId={user?.id} style={{ color: palette.ink, lineHeight: 21 }} />
               {user && item.authorId !== user.id ? <Link href={{ pathname: '/report-content', params: { targetType: 'community_comment', targetId: item.id, title: item.content.slice(0, 80) } } as Href} asChild><Pressable style={{ alignSelf: 'flex-start' }}><Text style={{ color: palette.muted, fontSize: 11, fontWeight: '800' }}>Signaler</Text></Pressable></Link> : null}
             </View>
           </View>
@@ -138,7 +145,8 @@ export default function PostScreen() {
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
             <Avatar name={user?.name ?? 'Moi'} size={36} />
             <View style={{ flex: 1, padding: 12, gap: 10, borderRadius: 18, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line }}>
-              <TextInput accessibilityLabel="Ajouter un commentaire" value={comment} onChangeText={setComment} placeholder="Écrire un commentaire…" placeholderTextColor="#8A958F" multiline style={{ minHeight: 48, color: palette.ink, fontSize: 15 }} />
+              <TextInput accessibilityLabel="Ajouter un commentaire" value={comment} onChangeText={setComment} placeholder="Écrire un commentaire… (@ pour citer)" placeholderTextColor="#8A958F" multiline style={{ minHeight: 48, color: palette.ink, fontSize: 15 }} />
+              <MentionSuggestions suggestions={mentions.suggestionsFor(comment)} onPick={(candidate) => setComment((text) => mentions.pick(text, candidate))} />
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <Text style={{ color: palette.muted, fontSize: 12 }}>+1 point par commentaire</Text>
                 <Pressable accessibilityRole="button" onPress={() => void submitComment()} disabled={!ready || isSending} style={{ paddingHorizontal: 16, paddingVertical: 9, borderRadius: 99, backgroundColor: ready ? palette.coral : '#C8CECA' }}>

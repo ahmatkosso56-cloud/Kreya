@@ -14,12 +14,16 @@ export type CommunityBan = { userId: string; name: string; bannedAt: string };
 
 export type CommunityMember = { userId: string; name: string; role: MemberRole; joinedAt: string; level: number; totalPoints: number };
 
+/** Membre cité avec « @Nom » dans un message ou un commentaire. */
+export type Mention = { userId: string; name: string };
+
 export type CommunityComment = {
   id: string;
   authorId: string;
   authorName: string;
   content: string;
   createdAt: string;
+  mentions?: Mention[];
 };
 
 export type CommunityPost = {
@@ -36,6 +40,7 @@ export type CommunityPost = {
   /** Date de la dernière modification par l’auteur. */
   editedAt?: string | null;
   reactions?: PostReaction[];
+  mentions?: Mention[];
 };
 
 export type CommunityGroup = {

@@ -107,6 +107,7 @@ function KreyaStack() {
             <Stack.Screen name="creator-shop" options={{ title: 'Ma boutique' }} />
             <Stack.Screen name="creator-promo-codes" options={{ title: 'Codes promo' }} />
             <Stack.Screen name="creator-customers" options={{ title: 'Mes clients' }} />
+            <Stack.Screen name="creator-questions" options={{ title: 'Questions' }} />
             <Stack.Screen name="creator-lives" options={{ title: 'Mes lives' }} />
             <Stack.Screen name="create-live" options={{ title: 'Programmer un live', presentation: 'modal' }} />
             <Stack.Screen name="creator-live/[id]" options={{ title: 'Mon live' }} />

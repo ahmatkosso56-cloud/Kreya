@@ -4,10 +4,12 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { ProgressBar } from '@/components/learning-cards';
 import { LessonHeader, LessonMessage, LessonVideo } from '@/components/lesson-parts';
+import { LessonQuestionsPanel } from '@/components/lesson-questions';
 import { PrimaryButton } from '@/components/primary-button';
 import { layout, palette } from '@/constants/kreya-theme';
 import { useCourseProgress } from '@/hooks/use-course-progress';
 import { useCourses } from '@/hooks/use-courses';
+import { useSession } from '@/providers/session-provider';
 import type { CourseCertificate, CourseLesson } from '@/types/course';
 import { courseApi } from '@/utils/course-api';
 import { courseProgress } from '@/utils/learning';
@@ -18,6 +20,7 @@ export default function LessonPlayerScreen() {
 }
 
 function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: string }) {
+  const { user } = useSession();
   const { courses } = useCourses('learning');
   const { completedLessonIds, toggleLesson } = useCourseProgress();
   const [verifiedLesson, setVerifiedLesson] = useState<CourseLesson | null>(null);
@@ -71,6 +74,7 @@ function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: stri
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: palette.canvas }}
       contentContainerStyle={{ padding: layout.pagePadding, gap: 20, paddingBottom: 42, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' }}>
       {course && progress ? (
@@ -119,6 +123,7 @@ function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: stri
       {!nextLesson && isCompleted && !certificate && progress && progress.done < progress.total ? (
         <Text selectable style={{ color: palette.muted, textAlign: 'center', lineHeight: 20 }}>C’était la dernière leçon du programme. Il te reste {progress.total - progress.done} leçon{progress.total - progress.done > 1 ? 's' : ''} à terminer pour obtenir ton certificat.</Text>
       ) : null}
+      <LessonQuestionsPanel lessonId={lesson.id} userId={user?.id} userName={user?.name} />
     </ScrollView>
   );
 }

@@ -21,6 +21,7 @@ const actions = [
   { label: 'Mes lives', icon: '◷', href: '/creator-lives' as unknown as Href, color: palette.plum },
   { label: 'Codes promo', icon: '%', href: '/creator-promo-codes' as unknown as Href, color: palette.green },
   { label: 'Mes clients', icon: '☺', href: '/creator-customers' as unknown as Href, color: palette.coral },
+  { label: 'Questions', icon: '?', href: '/creator-questions' as unknown as Href, color: palette.blue },
 ];
 
 export default function CreatorDashboardScreen() {

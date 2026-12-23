@@ -89,6 +89,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocument> = {
           'Quand un créateur utilise l’assistant IA, le sujet qu’il écrit est envoyé à Anthropic (Claude) pour rédiger le texte.',
           'Le créateur dont tu achètes un contenu voit ton nom, ce que tu as acheté chez lui et le montant payé, et peut exporter cette liste. Il ne voit ni ton e-mail ni ton numéro.',
           'Les avis que tu laisses sont publics. Sur la page d’un contenu, ils affichent ton nom ; sur la boutique du créateur, seulement ton prénom.',
+          'Les questions et réponses que tu écris sous une leçon sont visibles, avec ton nom, par le créateur et les autres personnes inscrites à la formation.',
           'Si tu obtiens un certificat de réussite, ton nom, le titre de la formation et la date sont visibles par toute personne qui a le lien du certificat.',
           'Quand tu t’inscris à un live, son animateur voit ton nom. Les lives se déroulent dans une salle Jitsi Meet (ou l’outil choisi par l’animateur) : ce que tu y montres ou dis est vu par les autres participants.',
           'Dans une communauté, les autres membres voient ton nom, ton rôle, tes publications, tes réactions, ton niveau et tes points. Dans une communauté publique, ces informations sont visibles par tout le monde, même sans compte Kreya.',

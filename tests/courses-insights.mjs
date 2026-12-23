@@ -182,6 +182,73 @@ const scenarios = {
     await sql`UPDATE users SET deleted_at = now() WHERE id = ${buyer.id}`;
     assert.equal((await expectStatus(200, '/v1/creator/customers', { token: creator.token })).customers.length, 0);
   },
+  async 'questions-réponses : inscrits seulement, créateur prévenu, boîte du créateur'() {
+    const creator = await register('creator', 'prof');
+    const [ana, ben, stranger] = [await register('client', 'ana'), await register('client', 'ben'), await register('client', 'curieux')];
+    const course = await publishCourse(creator);
+    await course.publish();
+    await buyCourse(ana, course.courseId);
+    await buyCourse(ben, course.courseId);
+    const lesson = course.lessons[1];
+    const base = `/v1/lessons/${lesson}/questions`;
+    const notes = async (user, text) => (await sql`SELECT title, route FROM notifications WHERE user_id = ${user.id} AND title ILIKE ${`%${text}%`}`);
+
+    await expectStatus(403, base, { token: stranger.token });
+    await expectStatus(403, base, { method: 'POST', token: stranger.token, body: { content: 'Je peux poser une question ?' } });
+    await expectStatus(401, base);
+    await expectStatus(404, '/v1/lessons/pas-un-id/questions', { token: ana.token });
+    assert.equal((await request(base, { method: 'POST', token: ana.token, body: { content: 'a' } })).data.code, 'INVALID_CONTENT');
+
+    const { question } = await expectStatus(201, base, { method: 'POST', token: ana.token, body: { content: '  Comment créer un catalogue avec plus de 50 produits ?  ' } });
+    assert.equal(question.content, 'Comment créer un catalogue avec plus de 50 produits ?');
+    assert.equal(question.resolved, false);
+    assert.equal((await notes(creator, 'Nouvelle question')).length, 1, 'le créateur est prévenu');
+    assert.equal((await notes(creator, 'Nouvelle question'))[0].route, '/creator-questions');
+
+    // Boîte du créateur : la question attend une réponse.
+    const inbox = (await expectStatus(200, '/v1/creator/questions', { token: creator.token })).questions;
+    assert.deepEqual(inbox.map((item) => [item.id, item.lessonTitle]), [[question.id, 'Le catalogue']]);
+    await expectStatus(403, '/v1/creator/questions', { token: ana.token });
+
+    // Ben, autre apprenant, répond : Ana est prévenue, la question reste dans la boîte du créateur.
+    await expectStatus(201, `${base}/${question.id}/answers`, { method: 'POST', token: ben.token, body: { content: 'Moi j’utilise les collections.' } });
+    assert.equal((await notes(ana, 'a répondu')).length, 1);
+    assert.equal((await expectStatus(200, '/v1/creator/questions', { token: creator.token })).questions.length, 1);
+
+    // Le créateur répond : sa réponse est marquée, la question sort de sa boîte.
+    const { answer } = await expectStatus(201, `${base}/${question.id}/answers`, { method: 'POST', token: creator.token, body: { content: 'Crée des collections par thème, je le montre dans la leçon 3.' } });
+    assert.equal(answer.byCreator, true);
+    const fromCreator = await notes(ana, '(créateur) a répondu');
+    assert.equal(fromCreator.length, 1);
+    assert.equal(fromCreator[0].route, `/lesson-player?courseId=${course.courseId}&lessonId=${lesson}`);
+    assert.equal((await expectStatus(200, '/v1/creator/questions', { token: creator.token })).questions.length, 0);
+
+    const listed = await expectStatus(200, base, { token: ben.token });
+    assert.equal(listed.canManage, false);
+    assert.deepEqual(listed.questions[0].answers.map((item) => item.byCreator), [false, true]);
+    assert.equal((await expectStatus(200, base, { token: creator.token })).canManage, true);
+    assert.equal((await expectStatus(200, `/v1/lessons/${course.lessons[0]}/questions`, { token: ana.token })).questions.length, 0, 'chaque leçon a ses questions');
+
+    // Résoudre : l’auteur ou le créateur, pas un autre apprenant.
+    await expectStatus(403, `${base}/${question.id}`, { method: 'PATCH', token: ben.token, body: { resolved: true } });
+    await expectStatus(200, `${base}/${question.id}`, { method: 'PATCH', token: ana.token, body: { resolved: true } });
+    const { question: open } = await expectStatus(201, base, { method: 'POST', token: ben.token, body: { content: 'Et pour les prix en plusieurs devises ?' } });
+    const order = (await expectStatus(200, base, { token: ana.token })).questions;
+    assert.deepEqual(order.map((item) => item.resolved), [false, true], 'les questions ouvertes d’abord');
+
+    // Supprimer : sa propre réponse, ou tout pour le créateur.
+    const benAnswer = order[1].answers.find((item) => !item.byCreator);
+    await expectStatus(403, `${base}/${question.id}/answers/${benAnswer.id}`, { method: 'DELETE', token: ana.token });
+    await expectStatus(204, `${base}/${question.id}/answers/${benAnswer.id}`, { method: 'DELETE', token: ben.token });
+    await expectStatus(403, `${base}/${open.id}`, { method: 'DELETE', token: ana.token });
+    await expectStatus(204, `${base}/${open.id}`, { method: 'DELETE', token: creator.token });
+    const after = (await expectStatus(200, base, { token: ana.token })).questions;
+    assert.deepEqual(after.map((item) => [item.id, item.answers.length]), [[question.id, 1]]);
+
+    // Limite : 10 questions par heure (la question supprimée ne compte plus).
+    for (let index = 0; index < 10; index += 1) await expectStatus(201, base, { method: 'POST', token: ben.token, body: { content: `Question numéro ${index + 2}` } });
+    assert.equal((await request(base, { method: 'POST', token: ben.token, body: { content: 'Une de trop ?' } })).status, 429);
+  },
 };
 
 let failed = 0;

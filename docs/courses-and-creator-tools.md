@@ -20,6 +20,19 @@ Comme sur Udemy, l’apprenant reprend là où il s’est arrêté (`src/utils/l
 - **Lecteur de leçon** : nom de la formation, « Leçon 2 sur 5 », barre de progression, leçons précédente et suivante.
 - `GET /v1/course-progress` renvoie en plus `activity` : les dates des leçons terminées ces 60 derniers jours (500 au plus).
 
+## Questions-réponses sous les leçons
+
+Comme sur Udemy, chaque leçon a ses questions (`src/server/lesson-qa-service.ts`, migration 028, écran `LessonQuestionsPanel` dans le lecteur).
+
+- **Qui** : le créateur, les inscrits et les personnes qui ont un accès offert, avec les mêmes règles que pour ouvrir la leçon. Sans accès : 403.
+- **Poser** : de 3 à 2000 caractères, au plus 10 questions par heure et par personne. Le créateur reçoit « Nouvelle question sur … », qui ouvre sa boîte.
+- **Répondre** : le créateur et les autres apprenants. L’auteur de la question est prévenu ; une réponse du créateur est marquée « CRÉATEUR » et mise en avant.
+- **Résoudre** : l’auteur de la question ou le créateur. Les questions ouvertes passent en premier.
+- **Supprimer** : chacun ses messages ; le créateur peut tout supprimer dans sa formation. Les auteurs bloqués ne sont pas affichés.
+- **Boîte du créateur** (`/creator-questions`, bouton « Questions » du tableau de bord) : les questions encore ouvertes et sans réponse de sa part, les plus anciennes d’abord. Elles quittent la boîte dès qu’il répond ou les marque résolues.
+
+Routes : `GET|POST /v1/lessons/:id/questions`, `PATCH|DELETE /v1/lessons/:id/questions/:questionId` (`{ resolved }`), `POST /v1/lessons/:id/questions/:questionId/answers`, `DELETE …/answers/:answerId`, `GET /v1/creator/questions`.
+
 ## Certificats de réussite
 
 - Délivré automatiquement quand l’apprenant coche la dernière leçon (`POST /v1/course-progress` renvoie alors `certificate`). Il faut être inscrit ou avoir un accès valide ; le créateur n’en reçoit pas sur ses propres formations.

@@ -1,4 +1,4 @@
-import type { Course, CourseCertificate, CourseLesson, CourseModule, CourseOutline } from '@/types/course';
+import type { Course, CourseCertificate, CourseLesson, CourseModule, CourseOutline, CreatorQuestion, LessonAnswer, LessonQuestion, LessonQuestions } from '@/types/course';
 import { apiEnabled, apiRequest as request } from '@/utils/api-client';
 
 export type CourseDetailsInput = { title: string; description: string; price: number; learningOutcomes?: string[]; requirements?: string[] };
@@ -29,5 +29,12 @@ export const courseApi = {
   },
   async claimCertificate(courseId: string) { return (await request<{ certificate: CourseCertificate }>('/v1/certificates', { method: 'POST', body: JSON.stringify({ courseId }) })).certificate; },
   async listCertificates() { return (await request<{ certificates: CourseCertificate[] }>('/v1/certificates')).certificates; },
+  async questions(lessonId: string) { return request<LessonQuestions>(`/v1/lessons/${lessonId}/questions`); },
+  async ask(lessonId: string, content: string) { return (await request<{ question: LessonQuestion }>(`/v1/lessons/${lessonId}/questions`, { method: 'POST', body: JSON.stringify({ content }) })).question; },
+  async answer(lessonId: string, questionId: string, content: string) { return (await request<{ answer: LessonAnswer }>(`/v1/lessons/${lessonId}/questions/${questionId}/answers`, { method: 'POST', body: JSON.stringify({ content }) })).answer; },
+  setResolved(lessonId: string, questionId: string, resolved: boolean) { return request<{ resolved: boolean }>(`/v1/lessons/${lessonId}/questions/${questionId}`, { method: 'PATCH', body: JSON.stringify({ resolved }) }); },
+  deleteQuestion(lessonId: string, questionId: string) { return request<void>(`/v1/lessons/${lessonId}/questions/${questionId}`, { method: 'DELETE' }); },
+  deleteAnswer(lessonId: string, questionId: string, answerId: string) { return request<void>(`/v1/lessons/${lessonId}/questions/${questionId}/answers/${answerId}`, { method: 'DELETE' }); },
+  async creatorQuestions() { return (await request<{ questions: CreatorQuestion[] }>('/v1/creator/questions')).questions; },
   async getCertificate(id: string) { return (await request<{ certificate: CourseCertificate }>(`/v1/certificates/${encodeURIComponent(id)}`)).certificate; },
 };

@@ -101,6 +101,12 @@ export async function seedDemo(api, databaseUrl) {
   const [firstLesson] = await sql`SELECT l.id FROM course_lessons l JOIN course_modules m ON m.id = l.module_id WHERE m.course_id = ${course.id} ORDER BY l.position LIMIT 1`;
   await call('/v1/course-progress', { ...buyer, body: { lessonId: firstLesson.id, completed: true } });
   await sql`UPDATE course_progress SET completed_at = now() - interval '1 day' WHERE lesson_id = ${firstLesson.id}`;
+  // Questions-réponses : une question avec la réponse d’Aïcha, une autre qui attend dans sa boîte.
+  const qa = `/v1/lessons/${firstLesson.id}/questions`;
+  const { question: answered } = await call(qa, { ...buyer, body: { content: 'Faut-il une photo de profil professionnelle, ou un selfie bien éclairé suffit ?' } });
+  await call(`${qa}/${answered.id}/answers`, { ...creator, body: { content: 'Un selfie bien éclairé, de face, près d’une fenêtre, suffit largement. L’important : qu’on voie ton visage.' } });
+  await call(`${qa}/${answered.id}`, { ...buyer, method: 'PATCH', body: { resolved: true } });
+  await call(qa, { ...buyer, body: { content: 'Je vends des vêtements : quelle description mettre dans mon profil WhatsApp Business ?' } });
   await call('/v1/reviews', { ...buyer, method: 'PUT', body: { type: 'course', itemId: course.id, rating: 4, comment: 'Les vidéos sont courtes et faciles à suivre, même sur mon téléphone.' } });
   // Une vitrine complète pour Aïcha.
   const { profile } = await call('/v1/creator/shop', { ...creator, method: 'GET' });

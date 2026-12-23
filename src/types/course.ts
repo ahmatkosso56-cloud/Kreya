@@ -48,3 +48,33 @@ export type CourseCertificate = {
   lessonCount: number;
   issuedAt: string;
 };
+
+export type LessonAnswer = {
+  id: string;
+  authorId: string;
+  authorName: string;
+  /** Réponse du créateur de la formation : mise en avant. */
+  byCreator: boolean;
+  content: string;
+  createdAt: string;
+};
+
+export type LessonQuestion = {
+  id: string;
+  lessonId: string;
+  authorId: string;
+  authorName: string;
+  content: string;
+  createdAt: string;
+  resolved: boolean;
+  answers: LessonAnswer[];
+};
+
+export type LessonQuestions = {
+  questions: LessonQuestion[];
+  /** Vrai pour le créateur de la formation : il peut répondre, résoudre et supprimer. */
+  canManage: boolean;
+};
+
+/** Question en attente dans la boîte du créateur. */
+export type CreatorQuestion = LessonQuestion & { courseId: string; courseTitle: string; lessonTitle: string };

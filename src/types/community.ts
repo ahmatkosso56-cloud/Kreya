@@ -1,0 +1,36 @@
+export type GroupVisibility = 'public' | 'private' | 'premium';
+
+export type CommunityComment = {
+  id: string;
+  authorId: string;
+  authorName: string;
+  content: string;
+  createdAt: string;
+};
+
+export type CommunityPost = {
+  id: string;
+  authorId: string;
+  authorName: string;
+  content: string;
+  createdAt: string;
+  likedBy: string[];
+  comments: CommunityComment[];
+  pinned: boolean;
+};
+
+export type CommunityGroup = {
+  id: string;
+  ownerId: string;
+  name: string;
+  description: string;
+  visibility: GroupVisibility;
+  accent: string;
+  memberIds: string[];
+  /** Ma demande d’adhésion attend une réponse. */
+  joinRequested: boolean;
+  /** Demandes à traiter, visibles uniquement par le propriétaire. */
+  joinRequests: { userId: string; name: string; createdAt: string }[];
+  posts: CommunityPost[];
+  createdAt: string;
+};

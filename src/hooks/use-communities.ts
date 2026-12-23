@@ -1,0 +1,123 @@
+import { demoGroups } from '@/data/demo-groups';
+import { useRemoteLoad } from '@/hooks/use-remote-load';
+import { useStoredState } from '@/hooks/use-stored-state';
+import { useSession } from '@/providers/session-provider';
+import type { CommunityGroup, CommunityPost, GroupVisibility } from '@/types/community';
+import { communityApi } from '@/utils/community-api';
+import { safetyApi } from '@/utils/safety-api';
+
+// Les groupes d’exemple ne servent qu’au mode sans serveur.
+const INITIAL_GROUPS: CommunityGroup[] = communityApi.enabled ? [] : demoGroups;
+const accents: Record<GroupVisibility, string> = { public: '#164C3A', private: '#3976C4', premium: '#8C4B84' };
+
+export function useCommunities() {
+  const { user } = useSession();
+  const key = `kreya.groups.${user?.id ?? 'guest'}`;
+  const [groups, setGroups] = useStoredState(key, INITIAL_GROUPS);
+  const remoteEnabled = communityApi.enabled && Boolean(user);
+  const { isLoading, error, reload } = useRemoteLoad(remoteEnabled ? key : null, () => communityApi.list(), setGroups);
+
+  const patchGroup = (groupId: string, update: (group: CommunityGroup) => CommunityGroup) =>
+    setGroups((current) => current.map((group) => group.id === groupId ? update(group) : group));
+  const patchPost = (groupId: string, postId: string, update: (post: CommunityPost) => CommunityPost) =>
+    patchGroup(groupId, (group) => ({ ...group, posts: group.posts.map((post) => post.id === postId ? update(post) : post) }));
+
+  async function createGroup(name: string, description: string, visibility: GroupVisibility) {
+    if (!user) return null;
+    const group: CommunityGroup = remoteEnabled ? await communityApi.create(name, description, visibility) : {
+      id: `group-${Date.now()}`,
+      ownerId: user.id,
+      name,
+      description,
+      visibility,
+      accent: accents[visibility],
+      memberIds: [user.id],
+      joinRequested: false,
+      joinRequests: [],
+      posts: [],
+      createdAt: new Date().toISOString(),
+    };
+    setGroups((current) => [group, ...current]);
+    return group;
+  }
+
+  async function joinGroup(groupId: string) {
+    if (!user) return;
+    const status = remoteEnabled ? await communityApi.join(groupId) : 'joined';
+    patchGroup(groupId, (group) => status === 'requested'
+      ? { ...group, joinRequested: true }
+      : { ...group, joinRequested: false, memberIds: [...new Set([...group.memberIds, user.id])] });
+    // Les publications d’un groupe rejoint ne sont envoyées qu’à ses membres.
+    if (status === 'joined' && remoteEnabled) reload();
+  }
+
+  async function leaveGroup(groupId: string) {
+    if (!user) return;
+    if (remoteEnabled) await communityApi.leave(groupId);
+    patchGroup(groupId, (group) => ({ ...group, joinRequested: false, memberIds: group.memberIds.filter((id) => id !== user.id), posts: group.visibility === 'public' ? group.posts : [] }));
+  }
+
+  async function reviewRequest(groupId: string, userId: string, action: 'approve' | 'reject') {
+    if (remoteEnabled) await communityApi.reviewRequest(groupId, userId, action);
+    patchGroup(groupId, (group) => ({
+      ...group,
+      joinRequests: group.joinRequests.filter((request) => request.userId !== userId),
+      memberIds: action === 'approve' ? [...new Set([...group.memberIds, userId])] : group.memberIds,
+    }));
+  }
+
+  async function addPost(groupId: string, content: string) {
+    if (!user) return;
+    const post: CommunityPost = remoteEnabled ? await communityApi.addPost(groupId, content) : {
+      id: `post-${Date.now()}`,
+      authorId: user.id,
+      authorName: user.name,
+      content,
+      createdAt: new Date().toISOString(),
+      likedBy: [],
+      comments: [],
+      pinned: false,
+    };
+    patchGroup(groupId, (group) => ({ ...group, posts: [...group.posts.filter((item) => item.pinned), post, ...group.posts.filter((item) => !item.pinned)] }));
+  }
+
+  async function toggleLike(groupId: string, postId: string) {
+    if (!user) return;
+    const current = groups.find((group) => group.id === groupId)?.posts.find((post) => post.id === postId);
+    const liked = remoteEnabled ? await communityApi.toggleLike(groupId, postId) : !current?.likedBy.includes(user.id);
+    patchPost(groupId, postId, (post) => ({ ...post, likedBy: liked ? [...new Set([...post.likedBy, user.id])] : post.likedBy.filter((id) => id !== user.id) }));
+  }
+
+  async function addComment(groupId: string, postId: string, content: string) {
+    if (!user) return;
+    const comment = remoteEnabled ? await communityApi.addComment(groupId, postId, content) : {
+      id: `comment-${Date.now()}`,
+      authorId: user.id,
+      authorName: user.name,
+      content,
+      createdAt: new Date().toISOString(),
+    };
+    patchPost(groupId, postId, (post) => ({ ...post, comments: [...post.comments, comment] }));
+  }
+
+  async function deletePost(groupId: string, postId: string) {
+    if (remoteEnabled) await communityApi.deletePost(groupId, postId);
+    patchGroup(groupId, (group) => ({ ...group, posts: group.posts.filter((post) => post.id !== postId) }));
+  }
+
+  async function removeGroup(groupId: string) {
+    if (remoteEnabled) await communityApi.remove(groupId);
+    setGroups((current) => current.filter((group) => group.id !== groupId));
+  }
+
+  async function blockUser(blockedId: string) {
+    if (!user || blockedId === user.id) return;
+    if (remoteEnabled) await safetyApi.setBlocked(blockedId, true);
+    setGroups((current) => current.filter((group) => group.ownerId !== blockedId).map((group) => ({
+      ...group,
+      posts: group.posts.filter((post) => post.authorId !== blockedId).map((post) => ({ ...post, comments: post.comments.filter((comment) => comment.authorId !== blockedId) })),
+    })));
+  }
+
+  return { groups, isLoading, error, reload, createGroup, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, addComment, deletePost, removeGroup, blockUser };
+}

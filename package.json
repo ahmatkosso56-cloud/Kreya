@@ -3,19 +3,26 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
-    "@expo/ui": "~56.0.18",
+    "@aws-sdk/client-s3": "^3.1073.0",
+    "@aws-sdk/s3-request-presigner": "^3.1073.0",
+    "@neondatabase/serverless": "^1.1.0",
     "expo": "~56.0.12",
+    "expo-clipboard": "~56.0.4",
     "expo-constants": "~56.0.18",
     "expo-device": "~56.0.4",
+    "expo-document-picker": "~56.0.4",
+    "expo-file-system": "~56.0.8",
     "expo-font": "~56.0.7",
-    "expo-glass-effect": "~56.0.4",
     "expo-image": "~56.0.11",
+    "expo-image-picker": "~56.0.18",
     "expo-linking": "~56.0.14",
+    "expo-notifications": "~56.0.18",
     "expo-router": "~56.2.11",
+    "expo-secure-store": "~56.0.4",
     "expo-splash-screen": "~56.0.10",
+    "expo-sqlite": "~56.0.5",
     "expo-status-bar": "~56.0.4",
-    "expo-symbols": "~56.0.6",
-    "expo-system-ui": "~56.0.5",
+    "expo-video": "~56.1.4",
     "expo-web-browser": "~56.0.5",
     "react": "19.2.3",
     "react-dom": "19.2.3",
@@ -28,16 +35,23 @@
     "react-native-worklets": "0.8.3"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@types/react": "~19.2.2",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~56.0.4",
     "typescript": "~6.0.3"
   },
   "scripts": {
     "start": "expo start",
-    "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "db:migrate": "node --env-file=.env.local scripts/migrate.mjs",
+    "wallet:release": "node --env-file=.env.local scripts/release-eligible-funds.mjs",
+    "lint": "expo lint",
+    "typecheck": "tsc --noEmit",
+    "test:api": "node tests/run.mjs",
+    "dev:local": "node tests/run.mjs --serve"
   },
   "private": true
 }

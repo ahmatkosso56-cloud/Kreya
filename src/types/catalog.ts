@@ -1,0 +1,23 @@
+export type CatalogItemType = 'product' | 'course';
+export type CatalogSort = 'recent' | 'popular' | 'price-asc' | 'price-desc';
+
+export type CatalogItem = {
+  id: string;
+  itemType: CatalogItemType;
+  title: string;
+  description: string;
+  creatorName: string;
+  creatorSlug: string | null;
+  category: string;
+  price: number;
+  currency: string;
+  coverUri: string | null;
+  popularity: number;
+  ratingAverage: number;
+  reviewCount: number;
+  moduleCount: number;
+  lessonCount: number;
+  createdAt: string;
+};
+
+export type CatalogPage = { items: CatalogItem[]; total: number; hasMore: boolean };

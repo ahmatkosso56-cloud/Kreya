@@ -2,6 +2,7 @@ import { Link, Redirect, type Href } from 'expo-router';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { BrandMark } from '@/components/brand-mark';
+import { LegalLinks } from '@/components/legal-links';
 import { PrimaryButton } from '@/components/primary-button';
 import { palette } from '@/constants/kreya-theme';
 import { useSession } from '@/providers/session-provider';
@@ -108,6 +109,7 @@ export default function OnboardingScreen() {
             </Text>
           </Pressable>
         </Link>
+        <LegalLinks prefix="Consulte les" />
       </View>
     </ScrollView>
   );

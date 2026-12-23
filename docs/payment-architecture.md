@@ -97,6 +97,16 @@ Un secret absent entraîne un refus `401`, jamais une acceptation. Le statut ann
 
 Ces vérifications ont été testées avec des réponses simulées uniquement. Avant production, tester un paiement sandbox de bout en bout avec chaque prestataire.
 
+## Codes promo
+
+Un créateur crée ses codes dans « Codes promo » : une réduction de 1 à 90 %, sur tous ses contenus ou sur un seul, avec une durée et un nombre d’utilisations facultatifs.
+
+- `GET|POST /v1/creator/promo-codes`, `PATCH /v1/creator/promo-codes/:id` (activer ou désactiver).
+- `POST /v1/promo-codes/check` : prix réduit affiché avant le paiement.
+- `POST /v1/payments/intents` accepte `promoCode`. Le serveur revalide le code et recalcule le prix ; le montant envoyé par l’app est ignoré.
+
+La commission de 12 % et la part du créateur sont calculées sur le prix réduit. Le paiement garde le code, la réduction et le prix d’origine dans `metadata`. Un client utilise un code une seule fois. Un paiement en attente réserve une utilisation pendant une heure, pour ne pas dépasser la limite.
+
 ## Remboursements
 
 Un admin rembourse depuis l’écran Paiements. Kreya retire l’accès au contenu et reprend la part du créateur : sur ses ventes en sécurisation, sinon sur son solde, sinon sous forme de dette déduite des prochaines ventes.

@@ -9,4 +9,5 @@ export const accountSecurityApi = {
   verifyEmail: (token: string) => action<{ user: KreyaUser }>({ action: 'verify_email', token }),
   changePassword: (currentPassword: string, nextPassword: string) => action<{ success: true }>({ action: 'change_password', currentPassword, nextPassword }),
   revokeSession: (sessionId: string) => action<{ success: true }>({ action: 'revoke_session', sessionId }),
+  deleteAccount: (password: string, confirmation: string) => action<{ success: true }>({ action: 'delete_account', password, confirmation }),
 };

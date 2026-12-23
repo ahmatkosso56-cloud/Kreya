@@ -58,9 +58,15 @@ Les ventes deviennent aussi retirables quand le créateur ouvre son wallet. En p
 - `WALLET_ENCRYPTION_KEY`
 - `ADMIN_EMAILS`
 - `CRON_SECRET`
+- `EXPO_PUBLIC_APP_URL` (liens partagés)
 - `ANTHROPIC_API_KEY` (assistant IA)
 - `PAYMENTS_MODE` et `PAYMENTS_ALLOW_DEMO`
 - `EMAIL_PROVIDER`
 - `R2_*`
 
 Garder `PAYMENTS_MODE=demo` et `EMAIL_PROVIDER=demo` tant que les providers réels n’ont pas été testés.
+
+## Avant la publication sur les stores
+
+- Les textes de [src/constants/legal.ts](src/constants/legal.ts) (conditions et confidentialité) sont une base : compléter l’identité de la société et l’adresse de contact, puis les faire relire par un juriste.
+- La suppression de compte se trouve dans « Sécurité du compte », comme l’exigent Google Play et l’App Store. Indiquer ce chemin dans les fiches des stores.

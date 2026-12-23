@@ -87,6 +87,7 @@ export type PaymentIntentInput = {
   method: PaymentMethod;
   customerPhone?: string;
   customerEmail: string;
+  promoCode?: string;
 };
 
 export type PaymentIntentResult = {

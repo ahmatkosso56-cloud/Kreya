@@ -6,6 +6,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { CreatorLink } from '@/components/creator-link';
 import { PrimaryButton } from '@/components/primary-button';
+import { ShareButton } from '@/components/share-button';
 import { ReviewSection } from '@/components/review-section';
 import { LoadingView, StateMessage } from '@/components/state-message';
 import { palette } from '@/constants/kreya-theme';
@@ -200,6 +201,7 @@ export default function ProductDetailScreen() {
             {isFavorite ? '♥ Retirer des favoris' : '♡ Ajouter aux favoris'}
           </Text>
         </Pressable>
+        <ShareButton title={product.title} path={`/product/${product.id}`} />
       </View>
       {user ? <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/report-content', params: { targetType: 'product', targetId: product.id, title: product.title } } as Href)} style={{ padding: 12 }}><Text style={{ textAlign: 'center', color: palette.danger, fontWeight: '800' }}>Signaler ce produit</Text></Pressable> : null}
       <ReviewSection type="product" itemId={product.id} />

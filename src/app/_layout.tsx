@@ -75,6 +75,7 @@ function KreyaStack() {
         <Stack.Screen name="marketplace" options={{ title: 'Explorer' }} />
         <Stack.Screen name="product/[id]" options={{ title: 'Détail du produit' }} />
         <Stack.Screen name="course-preview/[id]" options={{ title: 'Découvrir la formation' }} />
+        <Stack.Screen name="legal/[doc]" options={{ title: 'Informations légales' }} />
 
         <Stack.Protected guard={!!user}>
           <Stack.Protected guard={user?.role === 'client'}>
@@ -90,6 +91,7 @@ function KreyaStack() {
             <Stack.Screen name="creator-courses" options={{ title: 'Mes formations' }} />
             <Stack.Screen name="creator-groups" options={{ title: 'Mes groupes' }} />
             <Stack.Screen name="creator-shop" options={{ title: 'Ma boutique' }} />
+            <Stack.Screen name="creator-promo-codes" options={{ title: 'Codes promo' }} />
             <Stack.Screen name="ai-assistant" options={{ title: 'Assistant IA' }} />
             <Stack.Screen name="wallet" options={{ title: 'Mon wallet' }} />
             <Stack.Screen name="withdrawal" options={{ title: 'Demander un retrait', presentation: 'modal' }} />

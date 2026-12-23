@@ -2,10 +2,10 @@ import { Link, router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
+import { AiDescriptionButton } from '@/components/ai-description-button';
 import { PrimaryButton } from '@/components/primary-button';
 import { palette } from '@/constants/kreya-theme';
 import { useCourses } from '@/hooks/use-courses';
-import { generateAiContent } from '@/utils/ai-generator';
 
 export default function CreateCourseScreen() {
   const { createCourse } = useCourses('teaching');
@@ -71,11 +71,7 @@ export default function CreateCourseScreen() {
         </View>
       ))}
       <View style={{ gap: 10 }}>
-        <Pressable
-          onPress={() => title.trim() && setDescription(generateAiContent('description', title, 'warm'))}
-          style={{ minHeight: 48, borderRadius: 16, backgroundColor: '#EEEAFB', alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: '#584AB7', fontWeight: '900' }}>✦ Générer la description</Text>
-        </Pressable>
+        <AiDescriptionButton title={title} draft={description} kind="formation" onResult={setDescription} />
         <Link href={{ pathname: '/ai-assistant', params: { task: 'course-plan', brief: title } } as unknown as Href} asChild>
           <Pressable style={{ minHeight: 48, borderRadius: 16, backgroundColor: palette.greenSoft, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ color: palette.green, fontWeight: '900' }}>Créer le plan complet avec l’assistant</Text>

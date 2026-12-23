@@ -3,6 +3,7 @@ import { Link, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { ShareButton } from '@/components/share-button';
 import { LoadingView, StateMessage } from '@/components/state-message';
 import { palette } from '@/constants/kreya-theme';
 import { formatPrice } from '@/data/mock-products';
@@ -24,6 +25,7 @@ export default function PublicShopScreen() {
         <Text selectable style={{ color: palette.white, fontSize: 28, fontWeight: '900', textAlign: 'center' }}>{shop.name}</Text>
         {shop.verified ? <Text style={{ paddingHorizontal: 11, paddingVertical: 6, borderRadius: 99, overflow: 'hidden', backgroundColor: palette.mint, color: palette.green, fontSize: 12, fontWeight: '900' }}>✓ Profil vérifié</Text> : null}
         <Text selectable style={{ color: '#D8E9E1', lineHeight: 21, textAlign: 'center' }}>{shop.bio || 'Créateur sur Kreya'}</Text>
+        <ShareButton title={`${shop.name} sur Kreya`} path={`/shop/${slug}`} label="Partager la boutique" tone="dark" />
         {links.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>{links.map((item) => <Pressable key={item.label} onPress={() => void Linking.openURL(item.url)} style={{ paddingHorizontal: 13, paddingVertical: 9, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.14)' }}><Text style={{ color: palette.white, fontWeight: '800' }}>{item.label}</Text></Pressable>)}</View> : null}
       </View>
       <ShopSection title="Produits" empty="Aucun produit publié.">{shop.products.map((product) => <Link key={product.id} href={{ pathname: '/product/[id]', params: { id: product.id } } as unknown as Href} asChild><Pressable style={cardStyle}><Text selectable style={titleStyle}>{product.title}</Text><Text selectable numberOfLines={2} style={detailStyle}>{product.description}</Text><Text selectable style={{ color: palette.green, fontWeight: '900' }}>{formatPrice(product.price, product.currency)}</Text></Pressable></Link>)}</ShopSection>

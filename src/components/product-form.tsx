@@ -4,11 +4,11 @@ import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 
+import { AiDescriptionButton } from '@/components/ai-description-button';
 import { PrimaryButton } from '@/components/primary-button';
 import { palette } from '@/constants/kreya-theme';
 import { productCategories } from '@/data/product-categories';
 import { CreatorProduct, CreatorProductInput, ProductAttachment } from '@/types/creator-product';
-import { generateAiContent } from '@/utils/ai-generator';
 import { persistLocalFile } from '@/utils/persist-file';
 import { showMessage } from '@/utils/confirm';
 
@@ -208,18 +208,7 @@ export function ProductForm({
       </Pressable>
 
       <Field label="Titre du produit" placeholder="Ex. Maîtriser Canva en 7 jours" value={title} onChangeText={setTitle} />
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          if (!title.trim()) {
-            showMessage('Ajoute d’abord un titre', 'Le titre aide l’assistant à proposer une description pertinente.');
-            return;
-          }
-          setDescription(generateAiContent('description', title, 'warm'));
-        }}
-        style={{ minHeight: 48, borderRadius: 16, backgroundColor: '#EEEAFB', alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: '#584AB7', fontWeight: '900' }}>✦ Proposer une description</Text>
-      </Pressable>
+      <AiDescriptionButton title={title} draft={description} kind="produit" onResult={setDescription} />
       <Field
         label="Description"
         placeholder="Explique clairement le résultat que ton client va obtenir…"

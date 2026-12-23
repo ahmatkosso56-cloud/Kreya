@@ -4,6 +4,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { CreatorLink } from '@/components/creator-link';
 import { PrimaryButton } from '@/components/primary-button';
+import { ShareButton } from '@/components/share-button';
 import { ReviewSection } from '@/components/review-section';
 import { LoadingView, StateMessage } from '@/components/state-message';
 import { palette } from '@/constants/kreya-theme';
@@ -57,7 +58,7 @@ export default function CoursePreviewScreen() {
         <Text style={{ alignSelf: 'center', fontSize: 72, color: palette.green }}>▶</Text>
         <Text style={{ color: palette.green, fontWeight: '800' }}>{course.moduleCount} module{course.moduleCount === 1 ? '' : 's'} · {course.lessonCount} leçon{course.lessonCount === 1 ? '' : 's'}</Text>
       </View>
-      <View style={{ gap: 8 }}><Text selectable style={{ color: palette.ink, fontSize: 30, lineHeight: 37, fontWeight: '900' }}>{course.title}</Text><CreatorLink name={course.creatorName} slug={course.creatorSlug} prefix="Créée par" /></View>
+      <View style={{ gap: 8 }}><Text selectable style={{ color: palette.ink, fontSize: 30, lineHeight: 37, fontWeight: '900' }}>{course.title}</Text><CreatorLink name={course.creatorName} slug={course.creatorSlug} prefix="Créée par" /><View style={{ alignSelf: 'flex-start' }}><ShareButton title={course.title} path={`/course-preview/${course.id}`} /></View></View>
       <View style={{ height: 1, backgroundColor: palette.line }} />
       <View style={{ gap: 9 }}><Text selectable style={{ color: palette.ink, fontSize: 19, fontWeight: '800' }}>À propos</Text><Text selectable style={{ color: palette.muted, fontSize: 16, lineHeight: 25 }}>{course.description}</Text></View>
       <View style={{ padding: 18, gap: 14, borderRadius: 24, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line }}>

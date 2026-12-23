@@ -4,6 +4,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { AvatarField } from '@/components/avatar-field';
 import { PrimaryButton } from '@/components/primary-button';
+import { ShareButton } from '@/components/share-button';
 import { palette } from '@/constants/kreya-theme';
 import type { CreatorShopProfile } from '@/types/creator-shop';
 import { creatorShopApi } from '@/utils/creator-shop-api';
@@ -51,6 +52,7 @@ export default function CreatorShopScreen() {
       <PrimaryButton label={isSaving ? 'Enregistrement…' : 'Enregistrer la boutique'} onPress={() => void save()} disabled={isSaving || slug.trim().length < 3} />
       {message ? <Text selectable accessibilityRole="alert" style={{ color: message.includes('enregistrée') ? palette.green : palette.danger, textAlign: 'center', fontWeight: '800' }}>{message}</Text> : null}
       {profile ? <Link href={{ pathname: '/shop/[slug]', params: { slug: profile.slug } } as unknown as Href} asChild><Pressable style={{ minHeight: 52, borderRadius: 17, backgroundColor: palette.greenSoft, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: palette.green, fontWeight: '900' }}>Voir ma boutique publique</Text></Pressable></Link> : null}
+      {profile ? <ShareButton title={`${profile.name} sur Kreya`} path={`/shop/${profile.slug}`} label="Partager ma boutique" /> : null}
     </ScrollView>
   );
 }

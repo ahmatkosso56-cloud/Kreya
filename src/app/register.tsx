@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 
 import { AuthField } from '@/components/auth-field';
+import { LegalLinks } from '@/components/legal-links';
 import { PrimaryButton } from '@/components/primary-button';
 import { palette } from '@/constants/kreya-theme';
 import { useSession, type PublicUserRole } from '@/providers/session-provider';
@@ -82,9 +83,7 @@ export default function RegisterScreen() {
       </View>
 
       <PrimaryButton label={isSubmitting ? 'Création…' : 'Créer mon compte'} onPress={submit} disabled={!canSubmit} />
-      <Text selectable style={{ textAlign: 'center', color: palette.muted, fontSize: 12, lineHeight: 18 }}>
-        En continuant, tu acceptes les conditions d’utilisation de Kreya.
-      </Text>
+      <LegalLinks prefix="En continuant, tu acceptes les" />
     </ScrollView>
   );
 }

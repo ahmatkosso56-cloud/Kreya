@@ -4,6 +4,7 @@ import { database } from '@/server/database';
 import { notRestricted } from '@/server/moderation';
 import { chargeCurrency, getConfiguredProvider, getProviderAdapter, type ProviderPaymentState } from '@/server/payment-providers';
 import { PLATFORM_COMMISSION_RATE, paymentStore, type StoredPayment } from '@/server/payment-store';
+import { discountedAmount, resolvePromoCode } from '@/server/promo-service';
 import type { PaymentIntentInput, PaymentIntentResult, PurchasableType } from '@/types/payment';
 
 const MAX_AMOUNT = 50_000_000;
@@ -24,6 +25,7 @@ export function parsePaymentIntent(value: unknown): PaymentIntentInput {
   }
   if (!Number.isFinite(body.amount) || !body.amount || body.amount <= 0 || body.amount > MAX_AMOUNT) throw new ApiError(400, 'INVALID_AMOUNT', 'Montant invalide.');
   if (!body.method || typeof body.method.id !== 'string') throw new ApiError(400, 'INVALID_METHOD', 'Méthode de paiement invalide.');
+  if (body.promoCode !== undefined && (typeof body.promoCode !== 'string' || body.promoCode.length > 40)) throw new ApiError(400, 'PROMO_INVALID', 'Ce code promo n’existe pas.');
 
   const country = paymentCountries.find((item) => item.code === body.countryCode);
   const canonicalMethod = country?.methods.find((method) => method.id === body.method?.id);
@@ -100,7 +102,12 @@ export async function createServerPayment(input: PaymentIntentInput, idempotency
   if (!paymentMethodsFor(country, content.currency).some((method) => method.id === input.method.id)) {
     throw new ApiError(400, 'UNSUPPORTED_METHOD', `Le Mobile Money en ${country.currency} n’est pas disponible pour un contenu vendu en ${content.currency}. Choisis la carte ou la crypto.`);
   }
-  const platformFee = Math.round(content.amount * PLATFORM_COMMISSION_RATE);
+  // La réduction est recalculée ici : le montant envoyé par l’app n’est jamais pris en compte.
+  const promo = input.promoCode?.trim()
+    ? await resolvePromoCode({ code: input.promoCode, creatorId: content.creatorId, contentType: input.itemType as 'product' | 'course', contentId: content.itemId, buyerId: input.buyerId })
+    : null;
+  const amount = promo ? discountedAmount(content.amount, promo.percentOff) : content.amount;
+  const platformFee = Math.round(amount * PLATFORM_COMMISSION_RATE);
   const provider = getConfiguredProvider(input.method.provider);
   const payment: StoredPayment = {
     id: crypto.randomUUID(),
@@ -117,9 +124,9 @@ export async function createServerPayment(input: PaymentIntentInput, idempotency
     buyerId: input.buyerId,
     countryCode: input.countryCode,
     currency: content.currency,
-    amount: content.amount,
+    amount,
     platformFee,
-    creatorNet: content.amount - platformFee,
+    creatorNet: amount - platformFee,
     method: { ...input.method, provider: provider.id },
     status: 'pending',
     providerReference: `kreya-${provider.id}-${crypto.randomUUID()}`,
@@ -128,6 +135,7 @@ export async function createServerPayment(input: PaymentIntentInput, idempotency
       customerEmail: input.customerEmail,
       customerPhone: input.customerPhone,
       chargeCurrency: input.method.kind === 'mobile_money' ? chargeCurrencyFor(country, content.currency) : content.currency,
+      ...(promo ? { promoId: promo.id, promoCode: promo.code, percentOff: promo.percentOff, originalAmount: content.amount } : {}),
     },
   };
 
@@ -148,6 +156,15 @@ export async function createServerPayment(input: PaymentIntentInput, idempotency
     await paymentStore.updateStatus(payment.providerReference, 'failed');
     throw error;
   }
+}
+
+/** Prix d’un contenu avec un code promo, pour l’afficher avant le paiement. */
+export async function quotePromoCode(input: { itemType: unknown; itemId: unknown; code: unknown; buyerId: string }) {
+  const itemType = input.itemType === 'course' ? 'course' : input.itemType === 'product' ? 'product' : null;
+  if (!itemType || typeof input.itemId !== 'string' || !input.itemId.trim()) throw new ApiError(400, 'ITEM_REQUIRED', 'Contenu requis.');
+  const content = await loadCanonicalContent({ itemType, itemId: input.itemId.trim(), buyerId: input.buyerId } as PaymentIntentInput);
+  const promo = await resolvePromoCode({ code: input.code, creatorId: content.creatorId, contentType: itemType, contentId: content.itemId, buyerId: input.buyerId });
+  return { code: promo.code, percentOff: promo.percentOff, originalAmount: content.amount, amount: discountedAmount(content.amount, promo.percentOff), currency: content.currency };
 }
 
 /** Applique un état confirmé par le prestataire, après contrôle du montant et de la devise. */

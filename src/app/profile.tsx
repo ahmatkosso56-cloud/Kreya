@@ -38,6 +38,8 @@ export default function ProfileScreen() {
     { label: 'Notifications', href: '/notification-settings' as Href },
     { label: 'Sécurité du compte', href: '/account-security' as Href },
     { label: 'Utilisateurs bloqués', href: '/blocked-users' as Href },
+    { label: 'Conditions d’utilisation', href: '/legal/conditions' as Href },
+    { label: 'Confidentialité', href: '/legal/confidentialite' as Href },
   ];
 
   return (

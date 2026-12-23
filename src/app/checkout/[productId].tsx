@@ -13,6 +13,7 @@ import { useSession } from '@/providers/session-provider';
 import type { PaymentMethod, PaymentMethodKind } from '@/types/payment';
 import { ApiRequestError } from '@/utils/api-client';
 import { confirmDemoPayment, createAttemptKey, createPaymentIntent, paymentsEnabled } from '@/utils/payment-gateway';
+import { promoApi, type PromoQuote } from '@/utils/promo-api';
 
 const kinds: { kind: PaymentMethodKind; title: string }[] = [
   { kind: 'mobile_money', title: 'Mobile Money' },
@@ -31,6 +32,10 @@ export default function CheckoutScreen() {
   const [phone, setPhone] = useState('');
   const [isPaying, setIsPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [promoInput, setPromoInput] = useState('');
+  const [promo, setPromo] = useState<PromoQuote | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [isCheckingPromo, setIsCheckingPromo] = useState(false);
   // Même clé tant que l’acheteur relance la même demande : une coupure réseau ne crée pas deux paiements.
   const attempt = useRef<{ request: string; key: string } | null>(null);
 
@@ -41,8 +46,29 @@ export default function CheckoutScreen() {
   const methods = paymentMethodsFor(country, item.currency);
   const method = methods.find((entry) => entry.id === methodId) ?? methods[0];
   const currency = chargeCurrencyFor(country, item.currency);
-  const price = formatMoney(item.price, currency);
+  const amount = promo?.amount ?? item.price;
+  const price = formatMoney(amount, currency);
   const needsPhone = method.kind === 'mobile_money';
+
+  async function applyPromo() {
+    if (!item || !promoInput.trim()) return;
+    setIsCheckingPromo(true);
+    setPromoError(null);
+    try {
+      setPromo(await promoApi.check({ itemType, itemId: item.id, code: promoInput.trim() }));
+    } catch (caught) {
+      setPromo(null);
+      setPromoError(caught instanceof Error ? caught.message : 'Code impossible à vérifier.');
+    } finally {
+      setIsCheckingPromo(false);
+    }
+  }
+
+  function removePromo() {
+    setPromo(null);
+    setPromoInput('');
+    setPromoError(null);
+  }
 
   async function pay() {
     if (!item || !user) return;
@@ -51,16 +77,16 @@ export default function CheckoutScreen() {
       return;
     }
     const customerPhone = needsPhone ? phone.trim() : undefined;
-    const request = [item.id, countryCode, method.id, customerPhone].join('|');
+    const request = [item.id, countryCode, method.id, customerPhone, promo?.code].join('|');
     if (attempt.current?.request !== request) attempt.current = { request, key: createAttemptKey() };
     setIsPaying(true);
     setError(null);
     try {
-      const intent = await createPaymentIntent({ itemType, itemId: item.id, itemTitle: item.title, productId: item.id, productTitle: item.title, creatorName: item.creatorName, buyerId: user.id, countryCode, currency, amount: item.price, method, customerPhone, customerEmail: user.email }, attempt.current.key);
+      const intent = await createPaymentIntent({ itemType, itemId: item.id, itemTitle: item.title, productId: item.id, productTitle: item.title, creatorName: item.creatorName, buyerId: user.id, countryCode, currency, amount, method, customerPhone, customerEmail: user.email, promoCode: promo?.code }, attempt.current.key);
       if (intent.demo && intent.status === 'pending') await confirmDemoPayment(intent.providerReference);
       if (!paymentsEnabled) {
         const now = new Date().toISOString();
-        savePayment({ id: intent.providerReference, itemType, itemId: item.id, itemTitle: item.title, creatorName: item.creatorName, countryCode, currency, amount: item.price, methodLabel: method.label, demo: true, status: 'succeeded', providerReference: intent.providerReference, createdAt: now, paidAt: now });
+        savePayment({ id: intent.providerReference, itemType, itemId: item.id, itemTitle: item.title, creatorName: item.creatorName, countryCode, currency, amount, methodLabel: method.label, demo: true, status: 'succeeded', providerReference: intent.providerReference, createdAt: now, paidAt: now });
       }
       if (intent.checkoutUrl && process.env.EXPO_OS === 'web') {
         // Même onglet : les navigateurs bloquent une fenêtre ouverte après un appel réseau.
@@ -85,9 +111,31 @@ export default function CheckoutScreen() {
         <Text selectable style={{ color: palette.ink, fontSize: 19, fontWeight: '900' }}>{item.title}</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
           <Text selectable style={{ flex: 1, color: palette.muted }}>{item.creatorName}</Text>
-          <Text selectable style={{ color: palette.green, fontSize: 18, fontWeight: '900' }}>{price}</Text>
+          <View style={{ alignItems: 'flex-end' }}>
+            {promo ? <Text selectable style={{ color: palette.muted, fontSize: 13, textDecorationLine: 'line-through' }}>{formatMoney(item.price, currency)}</Text> : null}
+            <Text selectable style={{ color: palette.green, fontSize: 18, fontWeight: '900' }}>{price}</Text>
+          </View>
         </View>
       </View>
+
+      {promoApi.enabled ? (
+        <View style={{ gap: 8 }}>
+          {promo ? (
+            <View style={{ minHeight: 52, paddingHorizontal: 15, borderRadius: 16, backgroundColor: palette.greenSoft, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <Text selectable style={{ flex: 1, color: palette.green, fontWeight: '900' }}>Code {promo.code} : −{promo.percentOff} %</Text>
+              <Pressable accessibilityRole="button" hitSlop={10} onPress={removePromo}><Text style={{ color: palette.muted, fontWeight: '800' }}>Retirer</Text></Pressable>
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput accessibilityLabel="Code promo" value={promoInput} onChangeText={(value) => { setPromoInput(value.toUpperCase()); setPromoError(null); }} autoCapitalize="characters" autoCorrect={false} maxLength={24} placeholder="Code promo" placeholderTextColor={palette.muted} onSubmitEditing={() => void applyPromo()} style={{ flex: 1, minHeight: 52, paddingHorizontal: 15, borderRadius: 16, backgroundColor: palette.white, borderWidth: 1, borderColor: promoError ? palette.danger : palette.line, color: palette.ink }} />
+              <Pressable accessibilityRole="button" disabled={isCheckingPromo || !promoInput.trim()} onPress={() => void applyPromo()} style={{ minHeight: 52, paddingHorizontal: 18, borderRadius: 16, backgroundColor: palette.ink, alignItems: 'center', justifyContent: 'center', opacity: isCheckingPromo || !promoInput.trim() ? 0.4 : 1 }}>
+                <Text style={{ color: palette.white, fontWeight: '900' }}>{isCheckingPromo ? '…' : 'Appliquer'}</Text>
+              </Pressable>
+            </View>
+          )}
+          {promoError ? <Text selectable accessibilityRole="alert" style={{ color: palette.danger, fontSize: 13, fontWeight: '800' }}>{promoError}</Text> : null}
+        </View>
+      ) : null}
 
       <View style={{ gap: 10 }}>
         <Text selectable style={{ color: palette.ink, fontSize: 17, fontWeight: '900' }}>Pays de paiement</Text>

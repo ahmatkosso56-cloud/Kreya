@@ -15,7 +15,7 @@ import { useSession } from '@/providers/session-provider';
 const actions = [
   { label: 'Créer un produit', icon: '+', href: '/create-product' as const, color: palette.coral },
   { label: 'Mes produits', icon: '▤', href: '/creator-products' as unknown as Href, color: palette.blue },
-  { label: 'Mon profil', icon: '☺', href: '/profile' as unknown as Href, color: palette.green },
+  { label: 'Codes promo', icon: '%', href: '/creator-promo-codes' as unknown as Href, color: palette.green },
 ];
 
 export default function CreatorDashboardScreen() {

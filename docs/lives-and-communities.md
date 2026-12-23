@@ -70,6 +70,17 @@ En tapant « @ » dans un message, une modification ou un commentaire, l’app p
 - **Classement** : 7 jours, 30 jours ou depuis le début ; visible de tous dans un groupe public, des membres seulement dans un groupe privé. `GET /v1/groups/:id/leaderboard?period=7d|30d|all`.
 - **Épingler** : le propriétaire et les modérateurs épinglent jusqu’à 3 publications (`PATCH /v1/groups/:id/posts/:postId` avec `{ pinned }`).
 
+## Communautés premium
+
+Comme les communautés payantes de Skool, un créateur peut vendre l’accès à une communauté (`visibility: 'premium'`, migration 032). Le paiement est unique, adapté au Mobile Money : pas d’abonnement.
+
+- **Créer** : « Premium » dans « Nouveau groupe », avec un prix de 500 à 5 000 000 FCFA (comptes créateurs seulement). L’écran affiche la part du créateur après la commission (`src/constants/commission.ts`, partagé avec le serveur).
+- **Avant d’acheter** : la page montre la description, le prix et l’animateur, sans les messages (comme un groupe privé). La communauté apparaît avec son prix dans l’annuaire, sur la boutique du créateur et dans la recherche.
+- **Payer** : `itemType: 'community'` dans `/v1/payments/intents`. Le serveur fixe le prix ; pas de code promo. Le paiement réussi ajoute le membre (`community_members.payment_id`) et crée un `access_grant`. La part du créateur est retirable après 7 jours, comme une vente classique.
+- **Revenir** : quitter la communauté garde l’accès payé (`hasPaidAccess`) : « Revenir dans la communauté » la rejoint sans repayer.
+- **Refus** : son propre groupe, un groupe déjà rejoint ou déjà payé (`ALREADY_OWNED`), une personne bannie (`BANNED`).
+- **Remboursement** : depuis l’admin, il retire l’accès et le membre ; il faudra repayer pour revenir.
+
 ## Messages privés
 
 Comme sur Skool ou Discord, deux personnes peuvent s’écrire en privé (`src/server/message-service.ts`, migration 031, écrans `/messages` et `/conversation/:id`).

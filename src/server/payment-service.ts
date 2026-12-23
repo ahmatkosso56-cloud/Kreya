@@ -1,6 +1,7 @@
 import { chargeCurrencyFor, paymentCountries, paymentMethodsFor } from '@/data/payment-countries';
 import { ApiError } from '@/server/api-error';
 import { database } from '@/server/database';
+import { loadPurchasableCommunity } from '@/server/community-service';
 import { isCommunityMember, loadPurchasableLive } from '@/server/live-service';
 import { notRestricted } from '@/server/moderation';
 import { chargeCurrency, getConfiguredProvider, getProviderAdapter, type ProviderPaymentState } from '@/server/payment-providers';
@@ -19,7 +20,7 @@ export function parsePaymentIntent(value: unknown): PaymentIntentInput {
   const itemTitle = body.itemTitle ?? body.productTitle ?? '';
 
   if (!SUPPORTED_CONTENT_TYPES.includes(itemType)) throw new ApiError(400, 'INVALID_ITEM_TYPE', 'Type de contenu invalide.');
-  if (itemType !== 'product' && itemType !== 'course' && itemType !== 'live') throw new ApiError(501, 'CONTENT_TYPE_NOT_READY', 'Ce type de contenu sera branché après le moteur transactionnel produit/formation.');
+  if (itemType !== 'product' && itemType !== 'course' && itemType !== 'live' && itemType !== 'community') throw new ApiError(501, 'CONTENT_TYPE_NOT_READY', 'Ce type de contenu sera branché après le moteur transactionnel produit/formation.');
   if (typeof itemId !== 'string' || !itemId.trim()) throw new ApiError(400, 'ITEM_REQUIRED', 'Contenu requis.');
   for (const key of ['countryCode', 'currency', 'customerEmail'] as const) {
     if (typeof body[key] !== 'string' || !body[key]?.trim()) throw new ApiError(400, 'MISSING_FIELD', `Le champ ${key} est requis.`);
@@ -63,8 +64,21 @@ async function loadLiveContent(input: PaymentIntentInput) {
   return { itemId: live.id, itemTitle: live.title, creatorId: live.creator_id, creatorName: live.creator_name, amount: Number(live.price), currency: live.currency };
 }
 
+async function loadCommunityContent(input: PaymentIntentInput) {
+  const group = await loadPurchasableCommunity(input.itemId, input.buyerId);
+  if (!group) throw new ApiError(404, 'CONTENT_NOT_FOUND', 'Cette communauté n’est pas en vente.');
+  if (group.creator_id === input.buyerId) throw new ApiError(400, 'OWN_CONTENT', 'Tu ne peux pas acheter ton propre contenu.');
+  if (group.is_banned) throw new ApiError(403, 'BANNED', 'L’équipe de cette communauté ne t’autorise plus à la rejoindre.');
+  if (group.is_member) throw new ApiError(409, 'ALREADY_OWNED', 'Tu fais déjà partie de cette communauté.');
+  if (Number(group.price) <= 0) throw new ApiError(400, 'FREE_CONTENT', 'Cette communauté est gratuite : rejoins-la directement.');
+  const access = await database().query("SELECT 1 FROM access_grants WHERE user_id = $1 AND content_type = 'community' AND content_id = $2 LIMIT 1", [input.buyerId, group.id]);
+  if (access.length) throw new ApiError(409, 'ALREADY_OWNED', 'Ton accès est déjà payé : rejoins la communauté depuis sa page.');
+  return { itemId: group.id, itemTitle: group.title, creatorId: group.creator_id, creatorName: group.creator_name, amount: Number(group.price), currency: group.currency };
+}
+
 async function loadCanonicalContent(input: PaymentIntentInput) {
   if (input.itemType === 'live') return loadLiveContent(input);
+  if (input.itemType === 'community') return loadCommunityContent(input);
   const table = input.itemType === 'product' ? 'products' : 'courses';
   const contents = await database().query(
     `SELECT c.id::text AS id, c.title, c.price, c.currency, c.creator_id, u.name AS creator_name
@@ -120,7 +134,7 @@ export async function createServerPayment(input: PaymentIntentInput, idempotency
     throw new ApiError(400, 'UNSUPPORTED_METHOD', `Le Mobile Money en ${country.currency} n’est pas disponible pour un contenu vendu en ${content.currency}. Choisis la carte ou la crypto.`);
   }
   // La réduction est recalculée ici : le montant envoyé par l’app n’est jamais pris en compte.
-  if (input.promoCode?.trim() && input.itemType === 'live') throw new ApiError(400, 'PROMO_NOT_APPLICABLE', 'Les codes promo ne s’appliquent pas aux lives.');
+  if (input.promoCode?.trim() && (input.itemType === 'live' || input.itemType === 'community')) throw new ApiError(400, 'PROMO_NOT_APPLICABLE', 'Les codes promo s’appliquent seulement aux produits et aux formations.');
   const promo = input.promoCode?.trim()
     ? await resolvePromoCode({ code: input.promoCode, creatorId: content.creatorId, contentType: input.itemType as 'product' | 'course', contentId: content.itemId, buyerId: input.buyerId })
     : null;

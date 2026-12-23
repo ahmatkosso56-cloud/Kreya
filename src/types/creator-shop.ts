@@ -17,7 +17,7 @@ export type ShopRating = { average: number; count: number };
 
 export type ShopProduct = { id: string; title: string; description: string; price: number; currency: string; coverUri: string | null; category: string; buyerCount: number; rating: ShopRating };
 export type ShopCourse = { id: string; title: string; description: string; price: number; currency: string; moduleCount: number; lessonCount: number; studentCount: number; rating: ShopRating };
-export type ShopGroup = { id: string; name: string; description: string; memberCount: number; postCount: number; accent: string };
+export type ShopGroup = { id: string; name: string; description: string; memberCount: number; postCount: number; accent: string; /** Prix de l’accès pour une communauté premium, 0 si elle est gratuite. */ price: number; currency: string };
 export type ShopReview = { id: string; firstName: string; rating: number; comment: string; createdAt: string; itemTitle: string };
 
 export type CreatorShop = CreatorShopProfile & {

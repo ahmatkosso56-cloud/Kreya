@@ -44,9 +44,9 @@ export function useCommunities(focusGroupId?: string) {
   const patchPost = (groupId: string, postId: string, update: (post: CommunityPost) => CommunityPost) =>
     patchGroup(groupId, (group) => ({ ...group, posts: group.posts.map((post) => post.id === postId ? update(post) : post) }));
 
-  async function createGroup(name: string, description: string, visibility: GroupVisibility) {
+  async function createGroup(name: string, description: string, visibility: GroupVisibility, price = 0) {
     if (!user) return null;
-    const group: CommunityGroup = remoteEnabled ? await communityApi.create(name, description, visibility) : {
+    const group: CommunityGroup = remoteEnabled ? await communityApi.create(name, description, visibility, price) : {
       id: `group-${Date.now()}`,
       ownerId: user.id,
       name,

@@ -309,6 +309,64 @@ const scenarios = {
     assert.equal(hidden.lives.length, 0);
     assert.ok(!(await expectStatus(200, '/v1/search?q=aissatou', { token: viewer.token })).creators.some((item) => item.userId === creator.id));
   },
+
+  async 'communauté premium : accès payé une fois, contenu réservé, remboursement'() {
+    const creator = await register('creator', 'premium');
+    const [buyer, visitor] = [await register('client', 'acheteuse'), await register('client', 'curieuse')];
+    const create = (body, token = creator.token) => request('/v1/groups', { method: 'POST', token, body: { name: 'Cercle des pros', description: 'Coaching et entraide pour vendre plus.', visibility: 'premium', ...body } });
+    assert.equal((await create({ price: 100 })).data.code, 'INVALID_PRICE');
+    assert.equal((await create({ price: 5000 }, buyer.token)).data.code, 'CREATOR_REQUIRED');
+    const { group } = (await create({ price: 7500 })).data;
+    assert.equal(group.price, 7500);
+    assert.equal(group.ownerName, creator.name);
+    await expectStatus(201, `/v1/groups/${group.id}/posts`, { method: 'POST', token: creator.token, body: { content: 'Bienvenue dans le cercle premium !' } });
+
+    // Avant paiement : la page se lit sans les messages, et rejoindre demande de payer.
+    const outside = (await expectStatus(200, `/v1/groups/${group.id}`, { token: buyer.token })).group;
+    assert.equal(outside.posts.length, 0);
+    assert.equal(outside.price, 7500);
+    await expectCode('PREMIUM_ACCESS_REQUIRED', `/v1/groups/${group.id}/join`, { method: 'POST', token: buyer.token });
+    const shop = await sql`SELECT slug FROM creator_profiles WHERE user_id = ${creator.id}`;
+    if (shop[0]) assert.equal((await expectStatus(200, `/v1/shops/${shop[0].slug}`)).shop.groups.find((item) => item.id === group.id)?.price, 7500, 'la boutique affiche le prix');
+
+    // Paiement : prix fixé par le serveur, pas de code promo, accès ouvert.
+    const buy = (user, extra = {}) => request('/v1/payments/intents', {
+      method: 'POST', token: user.token, headers: { 'X-Idempotency-Key': `group-${counter += 1}-${Date.now()}` },
+      body: { itemType: 'community', itemId: group.id, itemTitle: 'x', productId: group.id, productTitle: 'x', creatorName: 'x', buyerId: 'x', countryCode: 'SN', currency: 'XOF', amount: 1, method: { id: 'card' }, customerEmail: user.email, ...extra },
+    });
+    assert.equal((await buy(creator)).data.code, 'OWN_CONTENT');
+    assert.equal((await buy(buyer, { promoCode: 'NOEL' })).data.code, 'PROMO_NOT_APPLICABLE');
+    const intent = await buy(buyer);
+    assert.equal(intent.status, 201, JSON.stringify(intent.data));
+    await expectStatus(200, '/v1/payments/demo-confirm', { method: 'POST', token: buyer.token, body: { reference: intent.data.providerReference } });
+    const [payment] = await sql`SELECT amount, item_type FROM payments WHERE provider_reference = ${intent.data.providerReference}`;
+    assert.deepEqual([Number(payment.amount), payment.item_type], [7500, 'community']);
+    const inside = (await expectStatus(200, `/v1/groups/${group.id}`, { token: buyer.token })).group;
+    assert.equal(inside.myRole, 'member');
+    assert.equal(inside.posts[0].content, 'Bienvenue dans le cercle premium !');
+    assert.equal((await buy(buyer)).data.code, 'ALREADY_OWNED');
+
+    // Quitter puis revenir : l’accès payé reste, sans repayer.
+    await expectStatus(204, `/v1/groups/${group.id}/join`, { method: 'DELETE', token: buyer.token });
+    assert.equal((await expectStatus(200, `/v1/groups/${group.id}`, { token: buyer.token })).group.hasPaidAccess, true, 'l’app sait que l’accès est payé');
+    assert.equal(outside.hasPaidAccess, false);
+    assert.equal((await buy(buyer)).data.code, 'ALREADY_OWNED');
+    await expectStatus(200, `/v1/groups/${group.id}/join`, { method: 'POST', token: buyer.token });
+    assert.equal((await expectStatus(200, `/v1/groups/${group.id}`, { token: buyer.token })).group.myRole, 'member');
+
+    // Le visiteur sans accès reste dehors ; un banni ne peut pas acheter.
+    await expectCode('PREMIUM_ACCESS_REQUIRED', `/v1/groups/${group.id}/join`, { method: 'POST', token: visitor.token });
+    await sql`INSERT INTO community_bans (group_id, user_id, banned_by) VALUES (${group.id}, ${visitor.id}, ${creator.id})`;
+    assert.equal((await buy(visitor)).data.code, 'BANNED');
+
+    // Remboursement : la personne quitte la communauté et doit repayer pour revenir.
+    const admin = await register('client', 'admin-premium');
+    await sql`UPDATE users SET role = 'admin' WHERE id = ${admin.id}`;
+    const { payments } = await expectStatus(200, `/v1/admin/payments?q=${intent.data.providerReference}`, { token: admin.token });
+    await expectStatus(200, `/v1/admin/payments/${payments[0].id}`, { method: 'PATCH', token: admin.token, body: { action: 'refund', reason: 'Test communauté' } });
+    assert.equal((await expectStatus(200, `/v1/groups/${group.id}`, { token: buyer.token })).group.myRole, null, 'le remboursement retire le membre');
+    await expectCode('PREMIUM_ACCESS_REQUIRED', `/v1/groups/${group.id}/join`, { method: 'POST', token: buyer.token });
+  },
 };
 
 let failed = 0;

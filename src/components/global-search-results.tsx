@@ -6,6 +6,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { LiveTile } from '@/components/live-card';
 import { Avatar } from '@/components/ui/avatar';
 import { palette, softShadow } from '@/constants/kreya-theme';
+import { formatPrice } from '@/data/mock-products';
 import { useNowOnce } from '@/hooks/use-now';
 import type { SearchCreator, SearchGroup } from '@/types/catalog';
 import { searchApi, type GlobalSearch } from '@/utils/search-api';
@@ -89,7 +90,7 @@ function GroupRow({ group }: { group: SearchGroup }) {
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text numberOfLines={1} style={{ color: palette.ink, fontSize: 15, fontWeight: '900' }}>{group.name}</Text>
-        <Text numberOfLines={1} style={{ color: palette.muted, fontSize: 12 }}>par {group.ownerName} · {group.memberCount} membre{group.memberCount > 1 ? 's' : ''}</Text>
+        <Text numberOfLines={1} style={{ color: palette.muted, fontSize: 12 }}>par {group.ownerName} · {group.memberCount} membre{group.memberCount > 1 ? 's' : ''}{group.price ? ` · premium ${formatPrice(group.price, group.currency)}` : ''}</Text>
       </View>
       <Text style={{ color: palette.green, fontWeight: '900' }}>›</Text>
     </Pressable>

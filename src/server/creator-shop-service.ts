@@ -78,10 +78,11 @@ export async function getPublicShop(slug: string, viewerId: string | null = null
       FROM courses c
       LEFT JOIN LATERAL (SELECT AVG(r.rating)::float AS rating_average, COUNT(*)::int AS rating_count FROM reviews r WHERE r.item_type = 'course' AND r.item_id = c.id::text AND ${visibleReview}) rv ON true
       WHERE ${publishedCourse} ORDER BY c.created_at DESC`, [creatorId]),
-    sql.query(`SELECT g.id, g.name, g.description, g.accent,
+    sql.query(`SELECT g.id, g.name, g.description, g.accent, g.visibility, g.price, g.currency,
         (SELECT COUNT(*) FROM community_members m WHERE m.group_id = g.id)::int AS member_count,
         (SELECT COUNT(*) FROM community_posts cp WHERE cp.group_id = g.id)::int AS post_count
-      FROM community_groups g WHERE ${publicGroup} ORDER BY g.created_at DESC`, [creatorId]),
+      FROM community_groups g WHERE g.owner_id = $1 AND g.status = 'active' AND g.visibility IN ('public', 'premium') AND ${notRestricted('community_group', 'g.id')}
+      ORDER BY (g.visibility = 'premium') DESC, g.created_at DESC`, [creatorId]),
     sql.query(`SELECT
         (SELECT COUNT(DISTINCT buyer) FROM (
           SELECT l.user_id AS buyer FROM library_items l JOIN products p ON p.id = l.product_id WHERE p.creator_id = $1
@@ -109,7 +110,7 @@ export async function getPublicShop(slug: string, viewerId: string | null = null
     stats: { customers: Number(totals[0]?.customers ?? 0), communityMembers: Number(totals[0]?.community_members ?? 0), rating: ratingOf(totals[0] ?? {}) },
     products: products.map((row) => ({ id: String(row.id), title: String(row.title), description: String(row.description), price: Number(row.price), currency: String(row.currency), coverUri: row.cover_url ? String(row.cover_url) : null, category: String(row.category), buyerCount: Number(row.buyer_count), rating: ratingOf(row) })),
     courses: courses.map((row) => ({ id: String(row.id), title: String(row.title), description: String(row.description), price: Number(row.price), currency: String(row.currency), moduleCount: Number(row.module_count), lessonCount: Number(row.lesson_count), studentCount: Number(row.student_count), rating: ratingOf(row) })),
-    groups: groups.map((row) => ({ id: String(row.id), name: String(row.name), description: String(row.description), memberCount: Number(row.member_count), postCount: Number(row.post_count), accent: String(row.accent) })),
+    groups: groups.map((row) => ({ id: String(row.id), name: String(row.name), description: String(row.description), memberCount: Number(row.member_count), postCount: Number(row.post_count), accent: String(row.accent), price: row.visibility === 'premium' ? Number(row.price) : 0, currency: String(row.currency ?? 'XOF') })),
     lives,
     // Prénom seulement : la boutique est publique.
     reviews: reviews.map((row) => ({ id: String(row.id), firstName: String(row.user_name).trim().split(/\s+/)[0] || 'Client', rating: Number(row.rating), comment: String(row.comment), createdAt: new Date(row.created_at as string).toISOString(), itemTitle: String(row.item_title) })),

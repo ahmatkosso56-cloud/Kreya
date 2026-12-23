@@ -161,7 +161,7 @@ export async function sendPurchaseConfirmationEmail(input: {
   orderReference?: string;
   money: Money;
 }) {
-  const paths: Record<string, string> = { course: 'my-courses', live: 'my-lives' };
+  const paths: Record<string, string> = { course: 'my-courses', live: 'my-lives', community: 'communities' };
   const libraryUrl = `${appBaseUrl()}/${paths[input.itemType] ?? 'library'}`;
   await safeSend({
     to: input.buyer.email,

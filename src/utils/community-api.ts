@@ -8,7 +8,7 @@ export const communityApi = {
   async list() { return (await request<{ groups: CommunityGroup[] }>('/v1/groups')).groups; },
   async olderPosts(groupId: string, before: string) { return request<{ posts: CommunityPost[]; hasMore: boolean }>(`/v1/groups/${groupId}/posts?before=${encodeURIComponent(before)}`); },
   async get(groupId: string) { return (await request<{ group: CommunityGroup }>(`/v1/groups/${groupId}`)).group; },
-  async create(name: string, description: string, visibility: GroupVisibility) { return (await request<{ group: CommunityGroup }>('/v1/groups', { method: 'POST', body: JSON.stringify({ name, description, visibility }) })).group; },
+  async create(name: string, description: string, visibility: GroupVisibility, price = 0) { return (await request<{ group: CommunityGroup }>('/v1/groups', { method: 'POST', body: JSON.stringify({ name, description, visibility, price }) })).group; },
   async join(groupId: string) { return (await request<{ status: 'joined' | 'requested' }>(`/v1/groups/${groupId}/join`, { method: 'POST' })).status; },
   leave(groupId: string) { return request<void>(`/v1/groups/${groupId}/join`, { method: 'DELETE' }); },
   reviewRequest(groupId: string, userId: string, action: 'approve' | 'reject') { return request<{ success: true }>(`/v1/groups/${groupId}/requests`, { method: 'POST', body: JSON.stringify({ userId, action }) }); },

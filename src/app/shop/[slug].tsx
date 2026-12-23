@@ -220,6 +220,7 @@ function GroupCard({ group }: { group: ShopGroup }) {
         <Text numberOfLines={1} style={{ color: palette.ink, fontSize: 16, fontWeight: '900' }}>{group.name}</Text>
         <Text numberOfLines={2} style={{ color: palette.muted, fontSize: 13, lineHeight: 18 }}>{group.description}</Text>
         <Text style={{ color: palette.green, fontSize: 12, fontWeight: '800' }}>{compact(group.memberCount)} membre{group.memberCount > 1 ? 's' : ''} · {compact(group.postCount)} discussion{group.postCount > 1 ? 's' : ''}</Text>
+        {group.price ? <Text style={{ color: '#8C4B84', fontSize: 13, fontWeight: '900' }}>Premium · accès {formatPrice(group.price, group.currency)}</Text> : null}
       </View>
       <Text style={{ color: palette.green, fontSize: 13, fontWeight: '900' }}>Voir ›</Text>
     </Pressable>

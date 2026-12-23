@@ -41,6 +41,9 @@ export async function seedDemo(api, databaseUrl) {
   }
   await call(`/v1/courses/${course.id}`, { ...creator, method: 'PUT', body: { status: 'published' } });
 
+  // Une communauté premium d’Aïcha : accès payé une fois.
+  const { group: premium } = await call('/v1/groups', { ...creator, body: { name: 'Le cercle des vendeuses pro', description: 'Coaching chaque semaine, retours sur tes visuels et lives réservés aux membres.', visibility: 'premium', price: 5000 } });
+  await call(`/v1/groups/${premium.id}/posts`, { ...creator, body: { content: 'Bienvenue dans le cercle ! Présente ta boutique en une phrase 👇' } });
   const { group } = await call('/v1/groups', { ...creator, body: { name: 'Les vendeuses du net', description: 'On partage nos ventes et nos questions chaque semaine.', visibility: 'private' } });
   await call(`/v1/groups/${group.id}/join`, buyer);
   await call(`/v1/groups/${group.id}/requests`, { ...creator, body: { userId: mariam.user.id, action: 'approve' } });

@@ -40,6 +40,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocument> = {
         paragraphs: [
           'Le créateur garantit qu’il détient les droits sur ce qu’il publie et que son contenu respecte la loi : pas de contenu volé, trompeur, haineux, violent ou réservé aux adultes.',
           'Kreya prélève une commission de 12 % sur chaque vente, codes promo déduits. La part du créateur devient retirable 7 jours après le paiement, pour couvrir les éventuels remboursements. Chaque retrait est vérifié par l’équipe Kreya avant l’envoi.',
+          'L’accès à une communauté premium est payé une fois et reste valable tant que la communauté existe, même si le membre la quitte puis revient. L’animateur peut retirer ou bannir un membre qui ne respecte pas les règles ; un bannissement ne donne pas droit à lui seul à un remboursement.',
           'En cas de remboursement, la part du créateur est reprise sur son solde. Si son solde ne suffit pas, le montant est déduit de ses prochaines ventes.',
         ],
       },

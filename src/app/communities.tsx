@@ -6,6 +6,7 @@ import { LoadingView, StateMessage } from '@/components/state-message';
 import { AvatarStack } from '@/components/ui/avatar';
 import { Pill } from '@/components/ui/pill';
 import { visibilityLabels } from '@/constants/group-labels';
+import { formatMoney } from '@/data/payment-countries';
 import { layout, palette, softShadow } from '@/constants/kreya-theme';
 import { useCommunities } from '@/hooks/use-communities';
 import { useSession } from '@/providers/session-provider';
@@ -91,7 +92,7 @@ function GroupCard({ group }: { group: CommunityGroup }) {
         <View style={{ padding: 16, paddingTop: 10, gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <Text selectable numberOfLines={1} style={{ flexShrink: 1, color: palette.ink, fontSize: 17, fontWeight: '900' }}>{group.name}</Text>
-            <Pill label={visibilityLabels[group.visibility].toLocaleUpperCase('fr')} tone={group.visibility === 'public' ? 'green' : group.visibility === 'premium' ? 'yellow' : 'neutral'} />
+            <Pill label={group.visibility === 'premium' && group.price ? `PREMIUM · ${formatMoney(group.price, group.currency)}` : visibilityLabels[group.visibility].toLocaleUpperCase('fr')} tone={group.visibility === 'public' ? 'green' : group.visibility === 'premium' ? 'yellow' : 'neutral'} />
           </View>
           <Text selectable numberOfLines={2} style={{ color: palette.muted, lineHeight: 20 }}>{group.description}</Text>
           {latest ? <Text numberOfLines={1} style={{ color: palette.ink, fontSize: 13 }}><Text style={{ fontWeight: '800' }}>{latest.authorName} : </Text>{latest.content}</Text> : null}

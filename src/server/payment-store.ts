@@ -1,3 +1,4 @@
+import { PLATFORM_COMMISSION_RATE } from '@/constants/commission';
 import { database } from '@/server/database';
 import { sendCreatorSaleEmail, sendPurchaseConfirmationEmail } from '@/server/email-service';
 import { liveEndsAt } from '@/server/live-service';
@@ -5,7 +6,7 @@ import { notifyUser } from '@/server/notification-service';
 import { calculateFundsAvailableAt, refundSettlementQuery } from '@/server/settlement-service';
 import type { BuyerPayment, PaymentStatus, PaymentTransaction, PurchasableType } from '@/types/payment';
 
-export const PLATFORM_COMMISSION_RATE = 0.12;
+export { PLATFORM_COMMISSION_RATE };
 
 export type StoredPayment = PaymentTransaction & {
   idempotencyKey: string;
@@ -294,6 +295,14 @@ export const paymentStore = {
           `SELECT 1`,
           [],
         ),
+      existing.itemType === 'community'
+        ? sql.query(
+          `INSERT INTO community_members (group_id, user_id, payment_id)
+           SELECT $1::uuid, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM community_bans b WHERE b.group_id = $1::uuid AND b.user_id = $2)
+           ON CONFLICT (group_id, user_id) DO UPDATE SET payment_id = COALESCE(community_members.payment_id, EXCLUDED.payment_id)`,
+          [existing.itemId, existing.buyerId, existing.id],
+        )
+        : sql.query(`SELECT 1`, []),
       existing.itemType === 'live'
         ? sql.query(
           `INSERT INTO live_registrations (live_id, user_id, payment_id)
@@ -387,6 +396,10 @@ export const paymentStore = {
         : sql.query(`SELECT 1`, []),
       existing.itemType === 'live'
         ? sql.query(`DELETE FROM live_registrations WHERE live_id = $1::uuid AND user_id = $2 AND payment_id = $3`, [existing.itemId, existing.buyerId, existing.id])
+        : sql.query(`SELECT 1`, []),
+      // Une communauté remboursée : la personne n’en est plus membre (sauf si elle l’anime).
+      existing.itemType === 'community'
+        ? sql.query(`DELETE FROM community_members WHERE group_id = $1::uuid AND user_id = $2 AND role <> 'owner'`, [existing.itemId, existing.buyerId])
         : sql.query(`SELECT 1`, []),
       // Une formation remboursée ne donne plus droit à son certificat.
       existing.itemType === 'course'

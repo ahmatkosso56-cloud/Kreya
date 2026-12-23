@@ -49,6 +49,13 @@ export type CommunityGroup = {
   name: string;
   description: string;
   visibility: GroupVisibility;
+  /** Prix de l’accès à vie pour une communauté premium (0 sinon). */
+  price?: number;
+  currency?: string;
+  /** Nom de l’animateur. */
+  ownerName?: string;
+  /** Communauté premium : j’ai déjà payé l’accès (même si je l’ai quittée). */
+  hasPaidAccess?: boolean;
   accent: string;
   memberIds: string[];
   /** Ma demande d’adhésion attend une réponse. */

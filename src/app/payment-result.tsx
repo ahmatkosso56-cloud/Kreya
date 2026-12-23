@@ -74,6 +74,7 @@ export default function PaymentResultScreen() {
   const successAction: Record<string, { label: string; href: Href }> = {
     course: { label: 'Ouvrir ma formation', href: { pathname: '/course/[id]', params: { id: payment.itemId } } as Href },
     live: { label: 'Voir mon live', href: { pathname: '/live/[id]', params: { id: payment.itemId } } as unknown as Href },
+    community: { label: 'Entrer dans la communauté', href: { pathname: '/group/[id]', params: { id: payment.itemId } } as unknown as Href },
   };
   const action: { label: string; href: Href } = succeeded
     ? successAction[payment.itemType] ?? { label: 'Ouvrir ma bibliothèque', href: '/library' }
@@ -93,7 +94,7 @@ export default function PaymentResultScreen() {
         {waiting && payment.checkoutUrl ? <Pressable accessibilityRole="link" onPress={() => { if (process.env.EXPO_OS === 'web') globalThis.location.assign(payment.checkoutUrl!); else void WebBrowser.openBrowserAsync(payment.checkoutUrl!); }} style={{ padding: 10 }}><Text style={{ color: palette.blue, fontWeight: '900' }}>Reprendre le paiement</Text></Pressable> : null}
       </View>
       <View style={{ padding: 18, borderRadius: 23, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, gap: 12 }}>
-        <ReceiptRow label={({ course: 'Formation', live: 'Live' } as Record<string, string>)[payment.itemType] ?? 'Produit'} value={payment.itemTitle} />
+        <ReceiptRow label={({ course: 'Formation', live: 'Live', community: 'Communauté' } as Record<string, string>)[payment.itemType] ?? 'Produit'} value={payment.itemTitle} />
         <ReceiptRow label="Vendu par" value={payment.creatorName} />
         <ReceiptRow label="Montant" value={formatMoney(payment.amount, payment.currency)} />
         <ReceiptRow label="Moyen" value={payment.methodLabel} />

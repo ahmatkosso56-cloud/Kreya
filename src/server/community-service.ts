@@ -5,7 +5,7 @@ import { notifyUser, notifyUsers } from '@/server/notification-service';
 import { communityLevels, levelFor } from '@/constants/community-levels';
 import type { CommunityChannel, CommunityComment, CommunityGroup, CommunityLeaderboard, CommunityPost, GroupVisibility, LeaderboardEntry, Mention, PostReaction, ReactionEmoji } from '@/types/community';
 
-type GroupRow = { id: string; owner_id: string; name: string; description: string; visibility: GroupVisibility; accent: string; created_at: string | Date };
+type GroupRow = { id: string; owner_id: string; name: string; description: string; visibility: GroupVisibility; price?: number | string; currency?: string; accent: string; created_at: string | Date };
 type MemberRow = { group_id: string; user_id: string; role: 'owner' | 'moderator' | 'member' };
 type PostRow = { id: string; group_id: string; author_id: string; author_name: string; content: string; pinned: boolean; channel_id: string | null; edited_at: string | Date | null; created_at: string | Date; total: number | string; mentions: string[] | null };
 type ChannelRow = { id: string; group_id: string; name: string; emoji: string; staff_only: boolean };
@@ -89,7 +89,10 @@ async function hydrateGroups(rows: GroupRow[], userId: string | null, postLimit 
   const reactions = postIds.length
     ? await database().query('SELECT post_id, user_id, emoji FROM community_post_reactions WHERE post_id = ANY($1::uuid[]) ORDER BY created_at', [postIds]) as ReactionRow[]
     : [];
-  const mentionNames = await namesOf([...posts.flatMap((post) => post.mentions ?? []), ...comments.flatMap((comment) => comment.mentions ?? [])]);
+  const paidAccess = userId && rows.some((row) => row.visibility === 'premium')
+    ? await database().query("SELECT content_id FROM access_grants WHERE user_id = $1 AND content_type = 'community' AND content_id = ANY($2::text[])", [userId, ids]) as { content_id: string }[]
+    : [];
+  const mentionNames = await namesOf([...posts.flatMap((post) => post.mentions ?? []), ...comments.flatMap((comment) => comment.mentions ?? []), ...rows.map((row) => row.owner_id)]);
   const mentionsOf = (ids: string[] | null) => (ids ?? []).flatMap((id) => mentionNames.has(id) ? [{ userId: id, name: mentionNames.get(id)! }] : []);
   const channels = readableIds.length
     ? await database().query('SELECT id, group_id, name, emoji, staff_only FROM community_channels WHERE group_id = ANY($1::uuid[]) ORDER BY position, created_at', [readableIds]) as ChannelRow[]
@@ -114,6 +117,10 @@ async function hydrateGroups(rows: GroupRow[], userId: string | null, postLimit 
     name: row.name,
     description: row.description,
     visibility: row.visibility,
+    price: Number(row.price ?? 0),
+    currency: row.currency ?? 'XOF',
+    ownerName: mentionNames.get(row.owner_id) ?? '',
+    hasPaidAccess: paidAccess.some((grant) => grant.content_id === row.id),
     accent: row.accent,
     memberIds: members.filter((member) => member.group_id === row.id).map((member) => member.user_id),
     postCount: Number(posts.find((post) => post.group_id === row.id)?.total ?? 0),
@@ -147,7 +154,7 @@ async function hydrateGroups(rows: GroupRow[], userId: string | null, postLimit 
 
 /** Liste des groupes ; sans compte (`userId` nul), seuls les messages des groupes publics sont envoyés. */
 export async function listGroups(userId: string | null) {
-  const rows = await database().query(`SELECT id, owner_id, name, description, visibility, accent, created_at FROM community_groups g WHERE status = 'active' AND ${notRestricted('community_group', 'g.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $1 AND b.blocked_id = g.owner_id) ORDER BY created_at DESC`, [userId]) as GroupRow[];
+  const rows = await database().query(`SELECT id, owner_id, name, description, visibility, price, currency, accent, created_at FROM community_groups g WHERE status = 'active' AND ${notRestricted('community_group', 'g.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $1 AND b.blocked_id = g.owner_id) ORDER BY created_at DESC`, [userId]) as GroupRow[];
   return hydrateGroups(rows, userId, PREVIEW_POSTS);
 }
 
@@ -164,7 +171,7 @@ export async function listOlderPosts(groupId: string, userId: string | null, bef
 
 async function groupRows(groupId: string, userId: string | null) {
   if (!/^[0-9a-f-]{36}$/i.test(groupId)) throw new ApiError(404, 'GROUP_NOT_FOUND', 'Groupe introuvable.');
-  const rows = await database().query(`SELECT id, owner_id, name, description, visibility, accent, created_at FROM community_groups g WHERE id = $2 AND status = 'active' AND ${notRestricted('community_group', 'g.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $1 AND b.blocked_id = g.owner_id)`, [userId, groupId]) as GroupRow[];
+  const rows = await database().query(`SELECT id, owner_id, name, description, visibility, price, currency, accent, created_at FROM community_groups g WHERE id = $2 AND status = 'active' AND ${notRestricted('community_group', 'g.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $1 AND b.blocked_id = g.owner_id)`, [userId, groupId]) as GroupRow[];
   if (!rows[0]) throw new ApiError(404, 'GROUP_NOT_FOUND', 'Groupe introuvable.');
   return rows;
 }
@@ -175,17 +182,23 @@ export async function getGroup(groupId: string, userId: string | null) {
 }
 
 export async function createGroup(userId: string, value: unknown) {
-  const body = value as { name?: string; description?: string; visibility?: GroupVisibility };
+  const body = value as { name?: string; description?: string; visibility?: GroupVisibility; price?: unknown };
   const name = body?.name?.trim() ?? '';
   const description = body?.description?.trim() ?? '';
   if (name.length < 3 || name.length > 120) throw new ApiError(400, 'INVALID_NAME', 'Le nom doit contenir entre 3 et 120 caractères.');
   if (description.length < 10 || description.length > 2000) throw new ApiError(400, 'INVALID_DESCRIPTION', 'La description doit contenir au moins 10 caractères.');
   if (!body.visibility || !['public', 'private', 'premium'].includes(body.visibility)) throw new ApiError(400, 'INVALID_VISIBILITY', 'Visibilité invalide.');
   const visibility = body.visibility as GroupVisibility;
+  const price = visibility === 'premium' ? Number(body.price) : 0;
+  if (visibility === 'premium') {
+    const roles = await database().query('SELECT role FROM users WHERE id = $1', [userId]) as { role: string }[];
+    if (roles[0]?.role !== 'creator') throw new ApiError(403, 'CREATOR_REQUIRED', 'Seul un compte créateur peut vendre l’accès à une communauté.');
+    if (!Number.isInteger(price) || price < 500 || price > 5_000_000) throw new ApiError(400, 'INVALID_PRICE', 'Le prix d’accès va de 500 à 5 000 000 FCFA.');
+  }
   const sql = database();
   const groupId = crypto.randomUUID();
   const [groupRows] = await sql.transaction((transaction) => [
-    transaction`INSERT INTO community_groups (id, owner_id, name, description, visibility, accent) VALUES (${groupId}, ${userId}, ${name}, ${description}, ${visibility}, ${accents[visibility]}) RETURNING id, owner_id, name, description, visibility, accent, created_at`,
+    transaction`INSERT INTO community_groups (id, owner_id, name, description, visibility, price, accent) VALUES (${groupId}, ${userId}, ${name}, ${description}, ${visibility}, ${price}, ${accents[visibility]}) RETURNING id, owner_id, name, description, visibility, price, currency, accent, created_at`,
     transaction`INSERT INTO community_members (group_id, user_id, role) VALUES (${groupId}, ${userId}, 'owner')`,
   ]);
   return (await hydrateGroups(groupRows as GroupRow[], userId))[0];
@@ -219,7 +232,13 @@ export async function joinGroup(groupId: string, userId: string): Promise<'joine
   if (members.length) return 'joined';
   const bans = await database()`SELECT 1 FROM community_bans WHERE group_id = ${groupId} AND user_id = ${userId}`;
   if (bans.length) throw new ApiError(403, 'BANNED', 'L’équipe de cette communauté ne t’autorise plus à la rejoindre.');
-  if (group.visibility === 'premium') throw new ApiError(402, 'PREMIUM_ACCESS_REQUIRED', 'L’abonnement aux groupes premium n’est pas encore disponible.');
+  if (group.visibility === 'premium') {
+    // L’accès déjà payé reste valable : on peut revenir après avoir quitté la communauté.
+    const grants = await database().query("SELECT purchase_id FROM access_grants WHERE user_id = $1 AND content_type = 'community' AND content_id = $2 LIMIT 1", [userId, groupId]);
+    if (!grants.length) throw new ApiError(402, 'PREMIUM_ACCESS_REQUIRED', 'Paie l’accès pour rejoindre cette communauté.');
+    await database()`INSERT INTO community_members (group_id, user_id) VALUES (${groupId}, ${userId}) ON CONFLICT DO NOTHING`;
+    return 'joined';
+  }
   if (group.visibility === 'public') {
     await database()`INSERT INTO community_members (group_id, user_id) VALUES (${groupId}, ${userId}) ON CONFLICT DO NOTHING`;
     return 'joined';
@@ -400,4 +419,19 @@ export async function getLeaderboard(groupId: string, userId: string | null, per
     ? { userId: myRow.user_id, name: myRow.name, points: 0, totalPoints: Number(myRow.total_points), level: levelFor(Number(myRow.total_points)).level, rank: 0 }
     : null);
   return { period, entries: ranked.slice(0, LEADERBOARD_SIZE), me, levels: communityLevels };
+}
+
+/** Communauté premium achetable par cette personne : ni la sienne, ni déjà rejointe, ni bannie. */
+export async function loadPurchasableCommunity(groupId: string, buyerId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(groupId)) return null;
+  const rows = await database().query(
+    `SELECT g.id::text AS id, g.name AS title, g.price, g.currency, g.owner_id AS creator_id, u.name AS creator_name,
+       EXISTS (SELECT 1 FROM community_members m WHERE m.group_id = g.id AND m.user_id = $2) AS is_member,
+       EXISTS (SELECT 1 FROM community_bans b WHERE b.group_id = g.id AND b.user_id = $2) AS is_banned
+     FROM community_groups g JOIN users u ON u.id = g.owner_id
+     WHERE g.id = $1 AND g.status = 'active' AND g.visibility = 'premium' AND u.status = 'active' AND ${notRestricted('community_group', 'g.id')}
+     LIMIT 1`,
+    [groupId, buyerId],
+  ) as { id: string; title: string; price: number | string; currency: string; creator_id: string; creator_name: string; is_member: boolean; is_banned: boolean }[];
+  return rows[0] ?? null;
 }

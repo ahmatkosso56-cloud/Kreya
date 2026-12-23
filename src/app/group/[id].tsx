@@ -12,12 +12,14 @@ import { AvatarStack } from '@/components/ui/avatar';
 import { Pill } from '@/components/ui/pill';
 import { visibilityLabels } from '@/constants/group-labels';
 import { palette, softShadow } from '@/constants/kreya-theme';
+import { formatMoney } from '@/data/payment-countries';
 import { useCommunities } from '@/hooks/use-communities';
 import { useNowOnce } from '@/hooks/use-now';
 import { useRemoteLoad } from '@/hooks/use-remote-load';
 import { useStoredState } from '@/hooks/use-stored-state';
 import { useSession } from '@/providers/session-provider';
 import type { CommunityBan, CommunityChannel, CommunityLeaderboard, CommunityMember, CommunityPost, MemberRole } from '@/types/community';
+import { ApiRequestError } from '@/utils/api-client';
 import { communityApi } from '@/utils/community-api';
 import { setPendingRoute } from '@/utils/home-route';
 import { confirmAction } from '@/utils/confirm';
@@ -140,8 +142,38 @@ export default function GroupScreen() {
     router.push('/login');
   }
 
+  const isPremium = current.visibility === 'premium';
+  const accessPrice = formatMoney(current.price ?? 0, current.currency ?? 'XOF');
+  const openCheckout = () => router.push({ pathname: '/checkout/[productId]', params: { productId: current.id, itemType: 'community' } } as unknown as Href);
+  // Un accès déjà payé permet de revenir sans repayer ; sinon on ouvre le paiement.
+  const joinPremium = () => {
+    if (!current.hasPaidAccess) { openCheckout(); return; }
+    void run(async () => {
+      try { await joinGroup(current.id); }
+      catch (caught) {
+        if (caught instanceof ApiRequestError && caught.code === 'PREMIUM_ACCESS_REQUIRED') { openCheckout(); return; }
+        throw caught;
+      }
+    });
+  };
+
+  function premiumCard() {
+    return (
+      <View style={{ padding: 18, gap: 12, borderRadius: 24, backgroundColor: '#F7EEF6', borderWidth: 1, borderColor: '#E7D2E4' }}>
+        <Text style={{ color: '#8C4B84', fontSize: 12, fontWeight: '900' }}>COMMUNAUTÉ PREMIUM</Text>
+        <Text selectable style={{ color: palette.ink, fontSize: 24, fontWeight: '900' }}>{accessPrice}</Text>
+        <Text selectable style={{ color: palette.muted, lineHeight: 21 }}>{current.hasPaidAccess ? 'Ton accès est déjà payé : tu peux revenir quand tu veux. ' : ''}Tu paies une fois et tu gardes l’accès : discussions, salons, classement et lives réservés aux membres{current.ownerName ? ` de ${current.ownerName}` : ''}.</Text>
+        <Pressable accessibilityRole="button" disabled={isBusy} onPress={user ? joinPremium : signIn} style={({ pressed }) => ({ minHeight: 54, borderRadius: 18, backgroundColor: '#8C4B84', alignItems: 'center', justifyContent: 'center', opacity: isBusy || pressed ? 0.75 : 1 })}>
+          <Text style={{ color: palette.white, fontSize: 16, fontWeight: '900' }}>{!user ? 'Me connecter pour rejoindre' : current.hasPaidAccess ? 'Revenir dans la communauté' : `Rejoindre · ${accessPrice}`}</Text>
+        </Pressable>
+        <Text style={{ color: palette.muted, fontSize: 12, textAlign: 'center' }}>Paiement sécurisé par Mobile Money ou carte.</Text>
+      </View>
+    );
+  }
+
   function joinArea() {
     if (isMember || isOwner) return null;
+    if (isPremium) return premiumCard();
     if (!user) {
       return (
         <View style={{ padding: 16, gap: 12, borderRadius: 22, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line }}>
@@ -153,7 +185,6 @@ export default function GroupScreen() {
         </View>
       );
     }
-    if (current.visibility === 'premium') return <Text selectable style={{ padding: 16, borderRadius: 18, backgroundColor: palette.sand, color: palette.muted, textAlign: 'center', lineHeight: 21 }}>L’abonnement aux groupes premium arrive bientôt.</Text>;
     if (current.joinRequested) {
       return (
         <View style={{ padding: 16, borderRadius: 18, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, gap: 8 }}>
@@ -221,7 +252,7 @@ export default function GroupScreen() {
             <View style={{ padding: 24, borderRadius: 22, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, alignItems: 'center', gap: 8 }}>
               <Text style={{ fontSize: 34 }}>🔒</Text>
               <Text selectable style={{ color: palette.ink, fontSize: 18, fontWeight: '900' }}>Contenu réservé aux membres</Text>
-              <Text selectable style={{ color: palette.muted, textAlign: 'center', lineHeight: 21 }}>Discussions, lives et classement s’ouvrent dès que l’animateur accepte ta demande.</Text>
+              <Text selectable style={{ color: palette.muted, textAlign: 'center', lineHeight: 21 }}>{isPremium ? 'Discussions, salons, lives et classement s’ouvrent dès que tu as rejoint la communauté.' : 'Discussions, lives et classement s’ouvrent dès que l’animateur accepte ta demande.'}</Text>
             </View>
           ) : null}
           <View style={{ padding: 18, gap: 10, borderRadius: 22, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line }}>

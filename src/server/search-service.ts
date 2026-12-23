@@ -8,7 +8,7 @@ import type { LiveEvent } from '@/types/live';
 const LIMIT = 6;
 
 type CreatorRow = { user_id: string; name: string; slug: string; bio: string; avatar_url: string | null; verified_at: string | null; content_count: number };
-type GroupRow = { id: string; name: string; description: string; accent: string; owner_name: string; member_count: number };
+type GroupRow = { id: string; name: string; description: string; accent: string; owner_name: string; member_count: number; visibility: string; price: number; currency: string };
 
 /**
  * Recherche globale d’« Explorer » : créateurs, communautés publiques et prochains lives publics.
@@ -32,10 +32,10 @@ export async function searchEverything(rawQuery: string, viewerId: string | null
       [pattern, viewerId],
     ),
     database().query(
-      `SELECT g.id, g.name, g.description, g.accent, u.name AS owner_name,
+      `SELECT g.id, g.name, g.description, g.accent, g.visibility, g.price, g.currency, u.name AS owner_name,
          (SELECT COUNT(*) FROM community_members m WHERE m.group_id = g.id)::int AS member_count
        FROM community_groups g JOIN users u ON u.id = g.owner_id
-       WHERE g.status = 'active' AND g.visibility = 'public' AND u.status = 'active'
+       WHERE g.status = 'active' AND g.visibility IN ('public', 'premium') AND u.status = 'active'
          AND ${notRestricted('community_group', 'g.id')} AND ${notBlocked('g.owner_id')}
          AND (${foldSql('g.name')} LIKE $1 OR ${foldSql('g.description')} LIKE $1 OR ${foldSql('u.name')} LIKE $1)
        ORDER BY member_count DESC, g.created_at DESC
@@ -46,7 +46,7 @@ export async function searchEverything(rawQuery: string, viewerId: string | null
   ]) as [CreatorRow[], GroupRow[], LiveEvent[]];
   return {
     creators: creators.map((row): SearchCreator => ({ userId: row.user_id, name: row.name, slug: row.slug, bio: row.bio, avatarUrl: row.avatar_url, verified: Boolean(row.verified_at), contentCount: Number(row.content_count) })),
-    groups: groups.map((row): SearchGroup => ({ id: row.id, name: row.name, description: row.description, accent: row.accent, memberCount: Number(row.member_count), ownerName: row.owner_name })),
+    groups: groups.map((row): SearchGroup => ({ id: row.id, name: row.name, description: row.description, accent: row.accent, memberCount: Number(row.member_count), ownerName: row.owner_name, price: row.visibility === 'premium' ? Number(row.price) : 0, currency: row.currency })),
     lives,
   };
 }

@@ -10,7 +10,7 @@ function wrap(nextFetch) {
     }
     if (/^https:\/\/[^/]*neon\.(tech|build)\//.test(url)) throw new Error('Accès à la base Neon réelle bloqué pendant les tests.');
     // Prestataires externes : redirigés vers un faux serveur lancé par le scénario, jamais contactés.
-    const external = url.match(/^https:\/\/(api-checkout\.cinetpay\.com|api\.flutterwave\.com|app\.paydunya\.com|exp\.host|api\.resend\.com)(\/.*)$/);
+    const external = url.match(/^https:\/\/(api-checkout\.cinetpay\.com|api\.flutterwave\.com|app\.paydunya\.com|exp\.host|api\.resend\.com|api\.anthropic\.com)(\/.*)$/);
     if (external) return nativeFetch(`http://127.0.0.1:${process.env.KREYA_MOCK_PORT}/${external[1]}${external[2]}`, init);
     return nextFetch(input, init);
   };

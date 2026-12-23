@@ -29,6 +29,7 @@ const scenarios = [
   'scripts/test-admin-users-reports.mjs',
   'scripts/test-admin-withdrawals.mjs',
   'tests/hardening.mjs',
+  'tests/ai-assistant.mjs',
 ].filter((file) => !filter || file.includes(filter));
 
 // Ces valeurs passent avant celles de .env.local : aucun secret réel n’est utilisé.
@@ -57,9 +58,14 @@ const env = {
   FLUTTERWAVE_SECRET_KEY: 'test', FLUTTERWAVE_WEBHOOK_SECRET: 'test-hash',
   CARD_GATEWAY_SECRET_KEY: 'test', CARD_GATEWAY_WEBHOOK_SECRET: 'card-test-secret',
   CRYPTO_GATEWAY_SECRET_KEY: 'test', CRYPTO_GATEWAY_WEBHOOK_SECRET: '',
+  // Faux identifiants : les appels à api.anthropic.com sont redirigés vers le faux serveur des tests.
+  ANTHROPIC_API_KEY: 'test-key',
   R2_ACCOUNT_ID: 'local', R2_ACCESS_KEY_ID: 'local', R2_SECRET_ACCESS_KEY: 'local', R2_BUCKET_NAME: 'local', R2_PUBLIC_BASE_URL: 'https://media.kreya-local.test',
   NODE_OPTIONS: `--import ${pathToFileURL(path.join(directory, 'neon-local-preload.mjs')).href}`,
 };
+
+// Vrais identifiants de la machine : retirés, pour qu’aucun test n’appelle l’API Anthropic.
+for (const name of ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_PROFILE', 'ANTHROPIC_BASE_URL']) delete env[name];
 
 const database = await startLocalDatabase(Number(databasePort));
 console.log('Base locale prête (toutes les migrations sont appliquées).');

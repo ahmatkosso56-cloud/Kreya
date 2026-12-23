@@ -28,6 +28,8 @@ export type ApiRequestOptions = Omit<RequestInit, 'headers' | 'signal'> & {
   signal?: AbortSignal;
   /** `false` pour les routes publiques. */
   auth?: boolean;
+  /** Délai maximal en millisecondes (25 s par défaut). */
+  timeoutMs?: number;
 };
 
 type SessionListener = (session: StoredAuthSession | null) => void;
@@ -41,9 +43,9 @@ export function onSessionChange(listener: SessionListener) {
 
 async function send(path: string, options: ApiRequestOptions, token?: string) {
   if (!apiUrl) throw new Error('API non configurée.');
-  const { auth: _auth, signal, headers, ...init } = options;
+  const { auth: _auth, timeoutMs = REQUEST_TIMEOUT_MS, signal, headers, ...init } = options;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const cancel = () => controller.abort();
   if (signal?.aborted) cancel();
   signal?.addEventListener('abort', cancel);

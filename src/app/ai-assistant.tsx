@@ -1,12 +1,14 @@
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { palette } from '@/constants/kreya-theme';
 import { useAiHistory } from '@/hooks/use-ai-history';
 import { AiTask, AiTone } from '@/types/ai';
+import { aiApi } from '@/utils/ai-api';
 import { generateAiContent } from '@/utils/ai-generator';
+import { ApiNetworkError, ApiRequestError } from '@/utils/api-client';
 
 const tasks: { value: AiTask; label: string; icon: string }[] = [
   { value: 'title', label: 'Titres', icon: 'T' },
@@ -32,14 +34,38 @@ export default function AiAssistantScreen() {
   const [brief, setBrief] = useState(params.brief ?? '');
   const [result, setResult] = useState('');
   const [copied, setCopied] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Vrai quand le texte vient des modèles intégrés, faute d’IA disponible.
+  const [isFallback, setIsFallback] = useState(false);
   const { history, saveGeneration, clearHistory } = useAiHistory();
+  const canGenerate = brief.trim().length >= 3 && !isGenerating;
 
-  function generate() {
-    if (brief.trim().length < 3) return;
-    const content = generateAiContent(task, brief, tone);
+  function show(content: string, fallback: boolean) {
     setResult(content);
+    setIsFallback(fallback);
     setCopied(false);
     saveGeneration(task, tone, brief.trim(), content);
+  }
+
+  async function generate() {
+    if (!canGenerate) return;
+    setError(null);
+    if (!aiApi.enabled) { show(generateAiContent(task, brief, tone), true); return; }
+    setIsGenerating(true);
+    try {
+      const { result: content } = await aiApi.generate({ task, tone, brief: brief.trim() });
+      show(content, false);
+    } catch (caught) {
+      // Panne de l’IA ou du réseau : une proposition de base vaut mieux qu’un écran vide.
+      if (caught instanceof ApiNetworkError || (caught instanceof ApiRequestError && caught.code === 'AI_UNAVAILABLE')) {
+        show(generateAiContent(task, brief, tone), true);
+      } else {
+        setError(caught instanceof Error ? caught.message : 'Réessaie dans un instant.');
+      }
+    } finally {
+      setIsGenerating(false);
+    }
   }
 
   async function copyResult() {
@@ -56,9 +82,9 @@ export default function AiAssistantScreen() {
       contentContainerStyle={{ padding: 20, gap: 22, paddingBottom: 42 }}>
       <View style={{ padding: 22, borderRadius: 27, backgroundColor: '#332D58', gap: 10, overflow: 'hidden' }}>
         <View style={{ position: 'absolute', width: 150, height: 150, borderRadius: 75, right: -35, top: -45, backgroundColor: '#8C7CE6', opacity: 0.32 }} />
-        <Text selectable style={{ color: '#C8BFFF', fontSize: 12, fontWeight: '900' }}>KREYA ASSISTANT · MODE LOCAL</Text>
+        <Text selectable style={{ color: '#C8BFFF', fontSize: 12, fontWeight: '900' }}>KREYA ASSISTANT · IA</Text>
         <Text selectable style={{ color: palette.white, fontSize: 27, lineHeight: 33, fontWeight: '900' }}>Transforme une idée en contenu prêt à utiliser.</Text>
-        <Text selectable style={{ color: '#DDD8F7', lineHeight: 21 }}>Aucune clé API ni donnée envoyée en ligne pour cette première version.</Text>
+        <Text selectable style={{ color: '#DDD8F7', lineHeight: 21 }}>Ton sujet est envoyé à Claude, l’IA d’Anthropic, pour rédiger le texte. N’y mets pas d’informations personnelles.</Text>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 9 }}>
@@ -95,13 +121,17 @@ export default function AiAssistantScreen() {
         })}
       </View>
 
-      <Pressable onPress={generate} disabled={brief.trim().length < 3} style={{ minHeight: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: brief.trim().length >= 3 ? '#6657C7' : '#B7B2D3' }}>
-        <Text style={{ color: palette.white, fontSize: 16, fontWeight: '900' }}>✦ Générer le contenu</Text>
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: !canGenerate, busy: isGenerating }} onPress={() => void generate()} disabled={!canGenerate} style={{ minHeight: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10, backgroundColor: canGenerate ? '#6657C7' : '#B7B2D3' }}>
+        {isGenerating ? <ActivityIndicator color={palette.white} /> : null}
+        <Text style={{ color: palette.white, fontSize: 16, fontWeight: '900' }}>{isGenerating ? 'Rédaction en cours…' : '✦ Générer le contenu'}</Text>
       </Pressable>
+
+      {error ? <Text selectable accessibilityRole="alert" style={{ color: palette.danger, textAlign: 'center', fontWeight: '800', lineHeight: 20 }}>{error}</Text> : null}
 
       {result ? (
         <View style={{ padding: 18, borderRadius: 23, backgroundColor: palette.white, borderWidth: 1, borderColor: '#D9D3F6', gap: 14 }}>
-          <Text selectable style={{ color: '#6657C7', fontSize: 12, fontWeight: '900' }}>RÉSULTAT</Text>
+          <Text selectable style={{ color: '#6657C7', fontSize: 12, fontWeight: '900' }}>{isFallback ? 'PROPOSITION DE BASE' : 'RÉSULTAT'}</Text>
+          {isFallback ? <Text selectable style={{ color: palette.muted, fontSize: 12, lineHeight: 18 }}>L’IA est indisponible pour le moment : voici un modèle à adapter. Réessaie plus tard pour un texte sur mesure.</Text> : null}
           <Text selectable style={{ color: palette.ink, fontSize: 15, lineHeight: 23 }}>{result}</Text>
           <Pressable onPress={copyResult} style={{ minHeight: 46, borderRadius: 15, backgroundColor: '#EEEAFB', alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ color: '#584AB7', fontWeight: '900' }}>{copied ? '✓ Copié' : 'Copier le résultat'}</Text>
@@ -116,7 +146,7 @@ export default function AiAssistantScreen() {
             <Pressable onPress={clearHistory}><Text style={{ color: palette.danger, fontSize: 12, fontWeight: '800' }}>Effacer</Text></Pressable>
           </View>
           {history.slice(0, 5).map((item) => (
-            <Pressable key={item.id} onPress={() => { setTask(item.task); setTone(item.tone); setBrief(item.brief); setResult(item.result); }} style={{ padding: 15, borderRadius: 19, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, gap: 6 }}>
+            <Pressable key={item.id} onPress={() => { setTask(item.task); setTone(item.tone); setBrief(item.brief); setResult(item.result); setIsFallback(false); setError(null); }} style={{ padding: 15, borderRadius: 19, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, gap: 6 }}>
               <Text selectable numberOfLines={1} style={{ color: palette.ink, fontWeight: '900' }}>{item.brief}</Text>
               <Text selectable numberOfLines={2} style={{ color: palette.muted, fontSize: 12, lineHeight: 18 }}>{item.result}</Text>
             </Pressable>

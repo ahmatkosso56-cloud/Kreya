@@ -49,6 +49,7 @@ Les ventes deviennent aussi retirables quand le créateur ouvre son wallet. En p
 - `docs/payment-architecture.md`
 - `docs/cloud-storage.md`
 - `docs/email-architecture.md`
+- `docs/ai-assistant.md`
 
 ## Variables importantes
 
@@ -57,6 +58,7 @@ Les ventes deviennent aussi retirables quand le créateur ouvre son wallet. En p
 - `WALLET_ENCRYPTION_KEY`
 - `ADMIN_EMAILS`
 - `CRON_SECRET`
+- `ANTHROPIC_API_KEY` (assistant IA)
 - `PAYMENTS_MODE` et `PAYMENTS_ALLOW_DEMO`
 - `EMAIL_PROVIDER`
 - `R2_*`

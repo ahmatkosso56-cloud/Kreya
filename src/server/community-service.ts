@@ -28,13 +28,14 @@ function groupReactions(rows: ReactionRow[]): PostReaction[] {
 }
 
 /** `postLimit` : nombre de messages envoyés par groupe (les épinglés d’abord, puis les plus récents). */
-async function hydrateGroups(rows: GroupRow[], userId: string | null, postLimit = POSTS_PER_GROUP): Promise<CommunityGroup[]> {
+// `before` : seulement les messages non épinglés plus anciens que cette date (« Voir les messages plus anciens »).
+async function hydrateGroups(rows: GroupRow[], userId: string | null, postLimit = POSTS_PER_GROUP, before: string | null = null): Promise<CommunityGroup[]> {
   if (!rows.length) return [];
   const ids = rows.map((row) => row.id);
   const members = await database().query('SELECT group_id, user_id, role FROM community_members WHERE group_id = ANY($1::uuid[])', [ids]) as MemberRow[];
   const readableIds = rows.filter((row) => row.visibility === 'public' || row.owner_id === userId || members.some((member) => member.group_id === row.id && member.user_id === userId)).map((row) => row.id);
   const posts = readableIds.length
-    ? await database().query(`SELECT * FROM (SELECT p.id, p.group_id, p.author_id, u.name AS author_name, p.content, p.pinned, p.channel_id, p.edited_at, p.created_at, row_number() OVER (PARTITION BY p.group_id ORDER BY p.pinned DESC, p.created_at DESC) AS position, COUNT(*) OVER (PARTITION BY p.group_id) AS total FROM community_posts p JOIN users u ON u.id = p.author_id WHERE p.group_id = ANY($1::uuid[]) AND ${notRestricted('community_post', 'p.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $2 AND b.blocked_id = p.author_id)) ranked WHERE position <= $3 ORDER BY pinned DESC, created_at DESC`, [readableIds, userId, postLimit]) as PostRow[]
+    ? await database().query(`SELECT * FROM (SELECT p.id, p.group_id, p.author_id, u.name AS author_name, p.content, p.pinned, p.channel_id, p.edited_at, p.created_at, row_number() OVER (PARTITION BY p.group_id ORDER BY p.pinned DESC, p.created_at DESC) AS position, COUNT(*) OVER (PARTITION BY p.group_id) AS total FROM community_posts p JOIN users u ON u.id = p.author_id WHERE p.group_id = ANY($1::uuid[]) AND ${notRestricted('community_post', 'p.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $2 AND b.blocked_id = p.author_id) AND ($4::timestamptz IS NULL OR (NOT p.pinned AND p.created_at < $4::timestamptz))) ranked WHERE position <= $3 ORDER BY pinned DESC, created_at DESC`, [readableIds, userId, postLimit, before]) as PostRow[]
     : [];
   const postIds = posts.map((post) => post.id);
   const comments = postIds.length
@@ -104,12 +105,27 @@ export async function listGroups(userId: string | null) {
   return hydrateGroups(rows, userId, PREVIEW_POSTS);
 }
 
-/** Une communauté avec ses derniers messages, pour sa page. */
-export async function getGroup(groupId: string, userId: string | null) {
+const OLDER_PAGE = 50;
+
+/** Messages plus anciens qu’une date, par pages de 50. */
+export async function listOlderPosts(groupId: string, userId: string | null, before: string) {
+  const date = new Date(before);
+  if (Number.isNaN(date.getTime())) throw new ApiError(400, 'INVALID_CURSOR', 'Date invalide.');
+  const rows = await groupRows(groupId, userId);
+  const [group] = await hydrateGroups(rows, userId, OLDER_PAGE, date.toISOString());
+  return { posts: group.posts, hasMore: (group.postCount ?? 0) > group.posts.length };
+}
+
+async function groupRows(groupId: string, userId: string | null) {
   if (!/^[0-9a-f-]{36}$/i.test(groupId)) throw new ApiError(404, 'GROUP_NOT_FOUND', 'Groupe introuvable.');
   const rows = await database().query(`SELECT id, owner_id, name, description, visibility, accent, created_at FROM community_groups g WHERE id = $2 AND status = 'active' AND ${notRestricted('community_group', 'g.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $1 AND b.blocked_id = g.owner_id)`, [userId, groupId]) as GroupRow[];
   if (!rows[0]) throw new ApiError(404, 'GROUP_NOT_FOUND', 'Groupe introuvable.');
-  return (await hydrateGroups(rows, userId))[0];
+  return rows;
+}
+
+/** Une communauté avec ses derniers messages, pour sa page. */
+export async function getGroup(groupId: string, userId: string | null) {
+  return (await hydrateGroups(await groupRows(groupId, userId), userId))[0];
 }
 
 export async function createGroup(userId: string, value: unknown) {

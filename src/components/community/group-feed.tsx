@@ -32,11 +32,14 @@ type Props = {
   onDelete: (post: CommunityPost) => void;
   /** Messages non lus par salon (clé : id du salon, « general » pour général). */
   unread: Map<string, number>;
+  /** Vrai si le serveur a des messages plus anciens que ceux affichés. */
+  hasOlder: boolean;
+  onLoadOlder: () => Promise<void>;
 };
 
 const channelEmojis = ['#', '📣', '👋', '💬', '❓', '🎯', '💡', '🏆', '📚', '🎥', '🛍️', '🎉'];
 
-export function GroupFeed({ group, userId, userName, canPost, canModerate, levels, roles, now, channel, onChannel, onCreateChannel, onDeleteChannel, onPublish, onLike, onReact, onPin, onEdit, onDelete, unread }: Props) {
+export function GroupFeed({ group, userId, userName, canPost, canModerate, levels, roles, now, channel, onChannel, onCreateChannel, onDeleteChannel, onPublish, onLike, onReact, onPin, onEdit, onDelete, unread, hasOlder, onLoadOlder }: Props) {
   const [content, setContent] = useState('');
   const [isPosting, setIsPosting] = useState(false);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
@@ -44,6 +47,15 @@ export function GroupFeed({ group, userId, userName, canPost, canModerate, level
   const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState<string | null>(null);
+
+  async function loadOlder() {
+    setIsLoadingOlder(true); setOlderError(null);
+    try { await onLoadOlder(); }
+    catch (caught) { setOlderError(caught instanceof Error ? caught.message : 'Chargement impossible.'); }
+    finally { setIsLoadingOlder(false); }
+  }
 
   async function saveEdit(post: CommunityPost) {
     if (!editing || editing.draft.trim().length < 2) return;
@@ -189,6 +201,15 @@ export function GroupFeed({ group, userId, userName, canPost, canModerate, level
           </View>
         );
       })}
+
+      {hasOlder ? (
+        <View style={{ alignItems: 'center', gap: 6 }}>
+          <Pressable accessibilityRole="button" disabled={isLoadingOlder} onPress={() => void loadOlder()} style={{ paddingHorizontal: 18, paddingVertical: 11, borderRadius: 99, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, opacity: isLoadingOlder ? 0.6 : 1 }}>
+            <Text style={{ color: palette.ink, fontWeight: '900' }}>{isLoadingOlder ? 'Chargement…' : '↓ Voir les messages plus anciens'}</Text>
+          </Pressable>
+          {olderError ? <Text accessibilityRole="alert" style={{ color: palette.danger, fontWeight: '800' }}>{olderError}</Text> : null}
+        </View>
+      ) : null}
 
       {!posts.length ? (
         <View style={{ padding: 28, borderRadius: 22, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, alignItems: 'center', gap: 8 }}>

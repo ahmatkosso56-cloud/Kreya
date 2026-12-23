@@ -35,7 +35,7 @@ export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useSession();
   const now = useNowOnce();
-  const { groups, isLoading, error: loadError, reload, reloadGroup, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, setPinned, createChannel, deleteChannel, editPost, deletePost } = useCommunities(id);
+  const { groups, isLoading, error: loadError, reload, reloadGroup, loadOlder, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, setPinned, createChannel, deleteChannel, editPost, deletePost } = useCommunities(id);
   const [tab, setTab] = useState<Tab>('feed');
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -212,7 +212,7 @@ export default function GroupScreen() {
         ))}
       </View>
 
-      {activeTab === 'feed' ? <GroupFeed group={current} userId={user?.id} userName={user?.name} canPost={isMember || isOwner} canModerate={canModerate} levels={levels} roles={roles} now={now} channel={channel} onChannel={setChannel} onCreateChannel={addChannel} onDeleteChannel={removeChannel} onPublish={(content, channelId) => addPost(current.id, content, channelId).catch((caught) => { setError(caught instanceof Error ? caught.message : 'Publication impossible.'); throw caught; })} onLike={like} onReact={react} onPin={pin} onEdit={(post, content) => editPost(current.id, post.id, content)} onDelete={removePost} unread={unread} /> : null}
+      {activeTab === 'feed' ? <GroupFeed group={current} userId={user?.id} userName={user?.name} canPost={isMember || isOwner} canModerate={canModerate} levels={levels} roles={roles} now={now} channel={channel} onChannel={setChannel} onCreateChannel={addChannel} onDeleteChannel={removeChannel} onPublish={(content, channelId) => addPost(current.id, content, channelId).catch((caught) => { setError(caught instanceof Error ? caught.message : 'Publication impossible.'); throw caught; })} onLike={like} onReact={react} onPin={pin} onEdit={(post, content) => editPost(current.id, post.id, content)} onDelete={removePost} unread={unread} hasOlder={(current.postCount ?? 0) > current.posts.length} onLoadOlder={async () => { await loadOlder(current.id); }} /> : null}
       {activeTab === 'agenda' ? <GroupAgenda groupId={current.id} isOwner={isOwner} /> : null}
       {activeTab === 'leaderboard' ? <GroupLeaderboard groupId={current.id} userId={user?.id} /> : null}
       {activeTab === 'about' ? (

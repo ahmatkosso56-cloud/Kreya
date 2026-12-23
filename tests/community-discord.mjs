@@ -172,6 +172,24 @@ const scenarios = {
     assert.equal((await request(`/v1/groups/${group.id}/posts`, { method: 'POST', body: { content: 'Anonyme' } })).status, 401, 'écrire demande un compte');
     assert.equal((await request(`/v1/groups/${group.id}/lives`)).status, 401, 'l’agenda reste réservé');
   },
+
+  async 'messages plus anciens : par pages, sans les épinglés'() {
+    const { owner, alice, group, view } = await setup();
+    await sql`INSERT INTO community_posts (group_id, author_id, content, created_at)
+      SELECT ${group.id}, ${alice.id}, 'Message ' || n, now() - n * interval '1 minute' FROM generate_series(1, 210) AS n`;
+    const { post: pinned } = await expectStatus(201, `/v1/groups/${group.id}/posts`, { method: 'POST', token: owner.token, body: { content: 'Règles du groupe' } });
+    await expectStatus(200, `/v1/groups/${group.id}/posts/${pinned.id}`, { method: 'PATCH', token: owner.token, body: { pinned: true } });
+    const first = await view(alice);
+    assert.deepEqual([first.posts.length, first.postCount, first.posts[0].content], [200, 211, 'Règles du groupe']);
+    const oldest = first.posts[first.posts.length - 1];
+    assert.equal(oldest.content, 'Message 199');
+    const page = await expectStatus(200, `/v1/groups/${group.id}/posts?before=${encodeURIComponent(oldest.createdAt)}`);
+    assert.deepEqual(page.posts.map((item) => item.content), Array.from({ length: 11 }, (_, index) => `Message ${200 + index}`));
+    assert.equal(page.hasMore, false);
+    const middle = await expectStatus(200, `/v1/groups/${group.id}/posts?before=${encodeURIComponent(first.posts[100].createdAt)}`, { token: alice.token });
+    assert.deepEqual([middle.posts.length, middle.hasMore, middle.posts[0].content], [50, true, 'Message 101']);
+    assert.equal((await request(`/v1/groups/${group.id}/posts?before=hier`)).data.code, 'INVALID_CURSOR');
+  },
 };
 
 let failed = 0;

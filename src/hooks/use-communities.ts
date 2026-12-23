@@ -25,9 +25,15 @@ export function useCommunities(focusGroupId?: string) {
     const known = current.find((item) => item.id === group.id);
     return known?.detailed ? { ...group, posts: known.posts, detailed: true } : group;
   })));
-  const detail = useRemoteLoad(communityApi.enabled && focusGroupId ? `${key}.detail.${focusGroupId}` : null, () => communityApi.get(focusGroupId!), (group: CommunityGroup) => setGroups((current) => current.some((item) => item.id === group.id)
-    ? current.map((item) => item.id === group.id ? group : item)
-    : [group, ...current]));
+  const detail = useRemoteLoad(communityApi.enabled && focusGroupId ? `${key}.detail.${focusGroupId}` : null, () => communityApi.get(focusGroupId!), (group: CommunityGroup) => setGroups((current) => {
+    const known = current.find((item) => item.id === group.id);
+    if (!known) return [group, ...current];
+    // On garde les messages plus anciens déjà chargés avec « Voir les messages plus anciens ».
+    const ids = new Set(group.posts.map((post) => post.id));
+    const oldest = group.posts.filter((post) => !post.pinned).at(-1)?.createdAt;
+    const older = known.detailed && oldest ? known.posts.filter((post) => !ids.has(post.id) && !post.pinned && post.createdAt < oldest) : [];
+    return current.map((item) => item.id === group.id ? { ...group, posts: [...group.posts, ...older] } : item);
+  }));
   const isLoading = list.isLoading || detail.isLoading;
   const error = detail.error ?? list.error;
   const reload = list.reload;
@@ -96,7 +102,7 @@ export function useCommunities(focusGroupId?: string) {
       channelId,
       reactions: [],
     };
-    patchGroup(groupId, (group) => ({ ...group, posts: [...group.posts.filter((item) => item.pinned), post, ...group.posts.filter((item) => !item.pinned)] }));
+    patchGroup(groupId, (group) => ({ ...group, postCount: (group.postCount ?? group.posts.length) + 1, posts: [...group.posts.filter((item) => item.pinned), post, ...group.posts.filter((item) => !item.pinned)] }));
   }
 
   async function toggleLike(groupId: string, postId: string) {
@@ -125,6 +131,19 @@ export function useCommunities(focusGroupId?: string) {
       const posts = group.posts.map((post) => post.id === postId ? { ...post, pinned } : post);
       return { ...group, posts: [...posts.filter((post) => post.pinned), ...posts.filter((post) => !post.pinned)] };
     });
+  }
+
+  /** Charge la page suivante de messages plus anciens ; renvoie s’il en reste. */
+  async function loadOlder(groupId: string) {
+    const group = groups.find((item) => item.id === groupId);
+    const before = group?.posts.filter((post) => !post.pinned).at(-1)?.createdAt;
+    if (!group || !before || !communityApi.enabled) return false;
+    const page = await communityApi.olderPosts(groupId, before);
+    patchGroup(groupId, (current) => {
+      const ids = new Set(current.posts.map((post) => post.id));
+      return { ...current, posts: [...current.posts, ...page.posts.filter((post) => !ids.has(post.id))] };
+    });
+    return page.hasMore;
   }
 
   /** Ajoute ou retire ma réaction emoji sur un message. */
@@ -168,7 +187,7 @@ export function useCommunities(focusGroupId?: string) {
 
   async function deletePost(groupId: string, postId: string) {
     if (remoteEnabled) await communityApi.deletePost(groupId, postId);
-    patchGroup(groupId, (group) => ({ ...group, posts: group.posts.filter((post) => post.id !== postId) }));
+    patchGroup(groupId, (group) => ({ ...group, postCount: Math.max(0, (group.postCount ?? group.posts.length) - 1), posts: group.posts.filter((post) => post.id !== postId) }));
   }
 
   async function removeGroup(groupId: string) {
@@ -185,5 +204,5 @@ export function useCommunities(focusGroupId?: string) {
     })));
   }
 
-  return { groups, isLoading, error, reload, reloadGroup, createGroup, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, addComment, setPinned, createChannel, deleteChannel, editPost, deletePost, removeGroup, blockUser };
+  return { groups, isLoading, error, reload, reloadGroup, loadOlder, createGroup, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, addComment, setPinned, createChannel, deleteChannel, editPost, deletePost, removeGroup, blockUser };
 }

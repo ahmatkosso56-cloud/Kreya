@@ -3,6 +3,7 @@ import { Stack } from 'expo-router/stack';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, Pressable, Text, useColorScheme, View } from 'react-native';
 
+import { BottomNav, isNavHub } from '@/components/bottom-nav';
 import { palette } from '@/constants/kreya-theme';
 import { useNotificationObserver } from '@/hooks/use-notification-observer';
 import { SessionProvider, useSession } from '@/providers/session-provider';
@@ -47,17 +48,23 @@ function KreyaStack() {
   }
 
   return (
+    <View style={{ flex: 1, backgroundColor: palette.canvas }}>
       <Stack
-        screenOptions={({ navigation, route }) => ({
+        screenOptions={({ navigation, route }) => {
+          // Écran principal avec la barre du bas : pas de bouton retour, comme un onglet.
+          const hub = isNavHub(user?.role, `/${route.name}`);
+          return {
+          headerBackVisible: hub ? false : undefined,
           // Ouverture directe d’un lien : sans page précédente, on propose l’accueil.
-          headerLeft: navigation.canGoBack() || HOME_SCREENS.has(route.name) ? undefined : () => <HomeButton />,
+          headerLeft: hub ? () => null : navigation.canGoBack() || HOME_SCREENS.has(route.name) ? undefined : () => <HomeButton />,
           contentStyle: { backgroundColor: palette.canvas },
           headerBackButtonDisplayMode: 'minimal',
           headerShadowVisible: false,
           headerStyle: { backgroundColor: palette.canvas },
           headerTintColor: palette.ink,
           headerTitleStyle: { fontWeight: '700' },
-        })}>
+          };
+        }}>
         {/* Premier écran : il sert aussi de repli quand un écran protégé n’est plus accessible. */}
         <Stack.Screen name="index" options={{ headerShown: false }} />
 
@@ -152,6 +159,8 @@ function KreyaStack() {
           </Stack.Protected>
         </Stack.Protected>
       </Stack>
+      <BottomNav />
+    </View>
   );
 }
 

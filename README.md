@@ -1,56 +1,75 @@
-# Welcome to your Expo app 👋
+# Kreya
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Kreya est une plateforme mobile-first pour créateurs africains : produits digitaux, formations, communautés, paiements, wallet créateur, retraits et administration plateforme.
 
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Démarrage local
 
 ```bash
-npm run reset-project
+npm install
+cp .env.example .env.local
+npm run db:migrate
+npm run web
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+`npm run db:migrate` est aussi à relancer après chaque mise à jour qui ajoute un fichier dans `database/migrations`.
 
-### Other setup steps
+### Essayer sans base ni clés
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+npm run dev:local
+```
 
-## Learn more
+Lance l’app et l’API sur une base PostgreSQL en mémoire, avec des données de démonstration. Rien n’est conservé après l’arrêt. Les clés sont fictives : la vraie base n’est pas touchée, mais l’envoi de fichiers ne marche pas. Mot de passe des comptes : `Kreya-demo-2026`.
 
-To learn more about developing your project with Expo, look at the following resources:
+| Compte | Rôle |
+| --- | --- |
+| `mariam@kreya.test` | Apprenante |
+| `aicha@kreya.test` | Créatrice |
+| `fatou@kreya.test` | Seconde créatrice (communauté publique, live en cours) |
+| `admin@kreya.test` | Admin |
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Ne jamais commiter `.env.local`.
 
-## Join the community
+## Scripts utiles
 
-Join our community of developers creating universal apps.
+```bash
+npm run web
+npm run android
+npm run ios
+npm run db:migrate
+npm run lint
+npm run typecheck
+npm run test:api        # tous les scénarios API, sur une base en mémoire
+npm run wallet:release  # rend retirables les ventes de plus de 7 jours
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Les ventes deviennent aussi retirables quand le créateur ouvre son wallet. En production, planifier un appel quotidien à `POST /v1/cron/release-funds` avec l’en-tête `Authorization: Bearer <CRON_SECRET>`, et un appel toutes les 15 minutes à `POST /v1/cron/live-reminders` (rappel une heure avant chaque live), avec le même en-tête.
+
+## Documents techniques
+
+- `docs/payment-architecture.md`
+- `docs/cloud-storage.md`
+- `docs/email-architecture.md`
+- `docs/ai-assistant.md`
+- `docs/courses-and-creator-tools.md`
+- `docs/lives-and-communities.md`
+
+## Variables importantes
+
+- `DATABASE_URL`
+- `AUTH_JWT_SECRET`
+- `WALLET_ENCRYPTION_KEY`
+- `ADMIN_EMAILS`
+- `CRON_SECRET`
+- `EXPO_PUBLIC_APP_URL` (liens partagés)
+- `ANTHROPIC_API_KEY` (assistant IA)
+- `PAYMENTS_MODE` et `PAYMENTS_ALLOW_DEMO`
+- `EMAIL_PROVIDER`
+- `R2_*`
+
+Garder `PAYMENTS_MODE=demo` et `EMAIL_PROVIDER=demo` tant que les providers réels n’ont pas été testés.
+
+## Avant la publication sur les stores
+
+- Les textes de [src/constants/legal.ts](src/constants/legal.ts) (conditions et confidentialité) sont une base : compléter l’identité de la société et l’adresse de contact, puis les faire relire par un juriste.
+- La suppression de compte se trouve dans « Sécurité du compte », comme l’exigent Google Play et l’App Store. Indiquer ce chemin dans les fiches des stores.

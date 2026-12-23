@@ -1,0 +1,52 @@
+# Formations et outils créateur
+
+## Présentation d’une formation
+
+- `learning_outcomes` (« Ce que tu vas apprendre ») et `requirements` (« Prérequis ») : listes JSON de 8 points au maximum, de 3 à 160 caractères chacun. Le créateur les modifie depuis « Programme de la formation ». Un `PUT /v1/courses/:id` sans ces champs les garde tels quels.
+- `GET /v1/course-outline?id=` (public) : objectifs, prérequis, modules et titres des leçons d’une formation publiée. Aucune vidéo n’y figure.
+
+## Leçons en aperçu gratuit
+
+- Le créateur active « Aperçu » sur une leçon : `PATCH /v1/courses/:id/modules/:moduleId/lessons/:lessonId` avec `{ isPreview }`.
+- `GET /v1/course-lesson-preview?id=` (public) renvoie la leçon et un lien vidéo, seulement si la leçon est en aperçu et la formation en vente. L’écran `/lesson-preview` est accessible sans compte.
+
+## Continuer d’apprendre
+
+Comme sur Udemy, l’apprenant reprend là où il s’est arrêté (`src/utils/learning.ts`, `src/components/learning-cards.tsx`).
+
+- **Carte « Continuer d’apprendre »** sur l’accueil et en haut de « Mes formations ». Elle choisit la formation en cours où une leçon a été terminée le plus récemment (sinon la première pas encore commencée) et ouvre directement sa prochaine leçon.
+- **Semaine d’apprentissage** : un rond par jour du lundi au dimanche, le nombre de leçons de la semaine et la **série** de jours d’affilée avec au moins une leçon terminée. La série tient encore si la dernière leçon date d’hier. Les jours sont comptés à l’heure du téléphone.
+- **« Mes formations »** est rangée : en cours (la plus récente d’abord), à commencer, terminées (avec un lien vers les certificats), puis les formations sans leçon.
+- **Lecteur de leçon** : nom de la formation, « Leçon 2 sur 5 », barre de progression, leçons précédente et suivante.
+- `GET /v1/course-progress` renvoie en plus `activity` : les dates des leçons terminées ces 60 derniers jours (500 au plus).
+
+## Certificats de réussite
+
+- Délivré automatiquement quand l’apprenant coche la dernière leçon (`POST /v1/course-progress` renvoie alors `certificate`). Il faut être inscrit ou avoir un accès valide ; le créateur n’en reçoit pas sur ses propres formations.
+- Pour une formation terminée avant cette fonction : `POST /v1/certificates` avec `{ courseId }`.
+- Le certificat garde le nom de l’apprenant, le titre de la formation et le nom du créateur du jour de sa délivrance (table `course_certificates`).
+- `GET /v1/certificates/:id` et l’écran `/certificate/:id` sont publics, pour qu’un recruteur puisse vérifier le certificat. Ils ne montrent que ce qui est imprimé dessus.
+- Un remboursement de la formation supprime le certificat. La suppression du compte aussi.
+
+## Mes clients
+
+- `GET /v1/creator/customers` : toute personne qui a obtenu un produit ou rejoint une formation du créateur, avec ses contenus, le total payé par devise et les dates.
+- L’e-mail et le téléphone des clients ne sont jamais transmis au créateur, comme l’annonce la politique de confidentialité. Les comptes supprimés n’apparaissent plus.
+- L’export CSV est fait dans l’app (séparateur `;`, BOM UTF-8 pour Excel, cellules protégées contre les formules). Sur le web il télécharge un fichier ; sur téléphone il ouvre le partage.
+
+## Trophées
+
+- `GET /v1/creator/trophies` calcule 9 paliers à partir des données existantes (ventes, clients, contenus publiés, avis, apprenants certifiés). Rien n’est stocké : ajouter un palier revient à l’ajouter à la liste `milestones` de `src/server/creator-insights-service.ts`.
+
+## Boutique publique
+
+La page `/shop/<lien>` est la vitrine que le créateur partage. Elle est ouverte à tous, sans compte, et chargée par `GET /v1/shops/:slug` (`getPublicShop` dans `src/server/creator-shop-service.ts`).
+
+- **En-tête** : photo, nom, badge « Profil vérifié », date d’arrivée sur Kreya, bio, liens et bouton de partage.
+- **Chiffres** : clients différents (produits achetés ou formations suivies, sans le créateur lui-même), membres de ses communautés publiques et note moyenne de ses contenus publiés. Un créateur sans client montre ses lives à venir, et un créateur sans communauté publique montre son nombre de contenus.
+- **Sections**, avec des filtres en haut : prochains lives publics (pas ceux réservés à une communauté, au plus 6), formations (modules, leçons, apprenants, note), produits (couverture, catégorie, ventes, note) et communautés publiques.
+- **Avis** : les 4 derniers avis qui ont un commentaire, avec le **prénom seulement** et le titre du contenu.
+- Si la personne est connectée, l’API lit sa session pour lui dire si elle est déjà inscrite aux lives.
+
+Rien n’affiche l’e-mail d’un client. Les brouillons, les contenus archivés ou restreints par la modération et les groupes privés n’apparaissent pas.
+

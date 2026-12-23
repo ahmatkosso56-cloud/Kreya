@@ -390,6 +390,36 @@ const scenarios = {
     await sql`INSERT INTO library_items (user_id, product_id) VALUES (${client.id}, ${productId})`;
     assert.equal((await state()).sale, true);
   },
+  async 'admin : fiche créateur complète et badge vérifié retirable'() {
+    const creator = await register('creator', 'fiche-admin');
+    const reporter = await register('client', 'signaleuse');
+    const admin = await register('client', 'admin-fiche');
+    await sql`UPDATE users SET role = 'admin' WHERE id = ${admin.id}`;
+    const { group } = await expectStatus(201, '/v1/groups', { method: 'POST', token: creator.token, body: { name: 'Le salon des pros', description: 'On partage nos meilleures astuces de vente.', visibility: 'public' } });
+    await expectStatus(200, `/v1/groups/${group.id}/join`, { method: 'POST', token: reporter.token });
+    const { post } = await expectStatus(201, `/v1/groups/${group.id}/posts`, { method: 'POST', token: creator.token, body: { content: 'Bienvenue à toutes et tous dans le salon !' } });
+    await expectStatus(201, '/v1/content-reports', { method: 'POST', token: reporter.token, body: { targetType: 'community_post', targetId: post.id, reason: 'harassment' } });
+
+    const path = `/v1/admin/creators/${creator.id}`;
+    await expectStatus(403, path, { token: reporter.token });
+    const { detail } = await expectStatus(200, path, { token: admin.token });
+    assert.deepEqual(detail.communities.map((item) => [item.name, item.memberCount, item.postCount]), [['Le salon des pros', 2, 1]]);
+    assert.ok(detail.reports.some((report) => report.targetType === 'community_post' && report.targetId === post.id), 'un signalement sur sa publication apparaît sur sa fiche');
+    assert.equal(typeof detail.creator.debtBalance, 'number');
+    assert.ok(Array.isArray(detail.nextReleases) && Array.isArray(detail.refunds));
+
+    // Badge vérifié : ajouté, puis retiré, avec notification et journal.
+    assert.equal((await expectStatus(200, path, { method: 'PATCH', token: admin.token, body: { action: 'verify' } })).creator.verified, true);
+    const removed = (await expectStatus(200, path, { method: 'PATCH', token: admin.token, body: { action: 'unverify' } })).creator;
+    assert.equal(removed.verified, false);
+    assert.equal(await notificationCount(creator, 'Badge vérifié retiré'), 1);
+    assert.equal((await sql`SELECT COUNT(*)::int AS count FROM financial_audit_events WHERE action = 'creator_unverified' AND entity_id = ${creator.id}`)[0].count, 1);
+    // Retirer un badge absent ne fait rien de plus.
+    await expectStatus(200, path, { method: 'PATCH', token: admin.token, body: { action: 'unverify' } });
+    assert.equal(await notificationCount(creator, 'Badge vérifié retiré'), 1);
+    await expectStatus(400, path, { method: 'PATCH', token: admin.token, body: { action: 'supprimer' } });
+    await expectStatus(403, path, { method: 'PATCH', token: creator.token, body: { action: 'verify' } });
+  },
 };
 
 let failed = 0;

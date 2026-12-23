@@ -88,8 +88,14 @@ export type AdminCreator = {
   country: string;
   verified: boolean;
   verifiedAt: string | null;
+  bio: string;
   walletAvailable: number;
+  /** Ventes encaissées mais pas encore retirables (délai de 7 jours). */
+  pendingBalance: number;
   pendingWithdrawalBalance: number;
+  /** Dette après un remboursement : elle est déduite des prochains gains. */
+  debtBalance: number;
+  maxWithdrawable: number;
   totalEarned: number;
   totalWithdrawn: number;
   productsCount: number;
@@ -106,7 +112,10 @@ export type AdminCreatorDetail = {
   payments: { id: string; itemType: string; itemTitle: string; amount: number; creatorNet: number; platformFee: number; currency: string; status: string; createdAt: string; paidAt: string | null }[];
   withdrawals: { id: string; amount: number; currency: string; method: string; status: string; requestedAt: string; approvedAt: string | null; paidAt: string | null; rejectedAt: string | null }[];
   reports: { id: string; targetType: string; targetId: string; reason: string; status: string; createdAt: string }[];
-  activity: { kind: string; amount: number; currency: string; status: string; description: string; createdAt: string }[];
+  activity: { kind: string; amount: number; currency: string; status: string; description: string; createdAt: string; availableAt: string | null; releasedAt: string | null }[];
+  nextReleases: { id: string; amount: number; currency: string; itemTitle: string; availableAt: string }[];
+  refunds: { kind: string; amount: number; currency: string; description: string; createdAt: string }[];
+  communities: { id: string; name: string; visibility: string; status: string; price: number; currency: string; memberCount: number; postCount: number; restricted: boolean; createdAt: string }[];
 };
 
 export type AdminContent = {
@@ -219,7 +228,7 @@ export const adminApi = {
   creatorDetail(id: string) {
     return request<{ detail: AdminCreatorDetail }>(`/v1/admin/creators/${encodeURIComponent(id)}`);
   },
-  updateCreator(id: string, input: { action: 'verify' | 'suspend' | 'reactivate' }) {
+  updateCreator(id: string, input: { action: 'verify' | 'unverify' | 'suspend' | 'reactivate' }) {
     return request<{ creator: AdminCreator }>(`/v1/admin/creators/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(input),

@@ -7,7 +7,7 @@ import { paymentStore } from '@/server/payment-store';
 import { decryptSensitive } from '@/server/sensitive-data';
 
 type WithdrawalAction = 'approve' | 'reject' | 'mark_paid';
-type CreatorAction = 'verify' | 'suspend' | 'reactivate';
+type CreatorAction = 'verify' | 'unverify' | 'suspend' | 'reactivate';
 type ContentAction = 'publish' | 'archive' | 'reactivate';
 type UserAction = 'suspend' | 'reactivate';
 type ReportAction = 'review' | 'dismiss' | 'action';
@@ -471,7 +471,7 @@ export async function getAdminCreatorDetail(creatorId: string) {
   if (!creator) throw new ApiError(404, 'CREATOR_NOT_FOUND', 'Créateur introuvable.');
 
   const sql = database();
-  const [products, courses, lives, replays, payments, withdrawals, reports, walletEntries, nextReleases, refundEntries] = await Promise.all([
+  const [products, courses, lives, replays, payments, withdrawals, reports, walletEntries, nextReleases, refundEntries, communities] = await Promise.all([
     sql`
       SELECT id, title, status, price, currency, created_at,
         COALESCE((SELECT COUNT(*) FROM payments pay WHERE pay.item_type = 'product' AND pay.item_id = products.id AND pay.status = 'succeeded'), 0)::int AS sales_count,
@@ -491,7 +491,9 @@ export async function getAdminCreatorDetail(creatorId: string) {
       LIMIT 50
     `,
     sql`
-      SELECT id::text AS id, title, status, price, currency, created_at
+      SELECT id::text AS id, title, status, price, currency, created_at,
+        COALESCE((SELECT COUNT(*) FROM payments pay WHERE pay.item_type = 'live' AND pay.item_id = live_events.id::text AND pay.status = 'succeeded'), 0)::int AS sales_count,
+        COALESCE((SELECT SUM(pay.amount) FROM payments pay WHERE pay.item_type = 'live' AND pay.item_id = live_events.id::text AND pay.status = 'succeeded'), 0) AS revenue
       FROM live_events
       WHERE creator_id = ${creatorId}
       ORDER BY created_at DESC
@@ -521,9 +523,14 @@ export async function getAdminCreatorDetail(creatorId: string) {
     sql`
       SELECT r.id, r.target_type, r.target_id, r.reason, r.status, r.created_at
       FROM content_reports r
-      LEFT JOIN products p ON r.target_type = 'product' AND p.id = r.target_id AND p.creator_id = ${creatorId}
-      LEFT JOIN courses c ON r.target_type = 'course' AND c.id::text = r.target_id AND c.creator_id = ${creatorId}
-      WHERE p.id IS NOT NULL OR c.id IS NOT NULL
+      WHERE (r.target_type = 'product' AND EXISTS (SELECT 1 FROM products p WHERE p.id = r.target_id AND p.creator_id = ${creatorId}))
+        OR (r.target_type = 'course' AND EXISTS (SELECT 1 FROM courses c WHERE c.id::text = r.target_id AND c.creator_id = ${creatorId}))
+        OR (r.target_type = 'community_group' AND EXISTS (SELECT 1 FROM community_groups g WHERE g.id::text = r.target_id AND g.owner_id = ${creatorId}))
+        OR (r.target_type = 'community_post' AND EXISTS (SELECT 1 FROM community_posts cp WHERE cp.id::text = r.target_id AND cp.author_id = ${creatorId}))
+        OR (r.target_type = 'community_comment' AND EXISTS (SELECT 1 FROM community_comments cc WHERE cc.id::text = r.target_id AND cc.author_id = ${creatorId}))
+        OR (r.target_type = 'lesson_question' AND EXISTS (SELECT 1 FROM lesson_questions lq WHERE lq.id::text = r.target_id AND lq.author_id = ${creatorId}))
+        OR (r.target_type = 'lesson_answer' AND EXISTS (SELECT 1 FROM lesson_answers la WHERE la.id::text = r.target_id AND la.author_id = ${creatorId}))
+        OR (r.target_type = 'direct_message' AND EXISTS (SELECT 1 FROM direct_messages dm WHERE dm.id::text = r.target_id AND dm.sender_id = ${creatorId}))
       ORDER BY r.created_at DESC
       LIMIT 50
     `,
@@ -551,6 +558,16 @@ export async function getAdminCreatorDetail(creatorId: string) {
         AND kind IN ('refund_reversal', 'refund_debit', 'debt_created', 'debt_repaid')
       ORDER BY created_at DESC
       LIMIT 30
+    `,
+    sql`
+      SELECT g.id::text AS id, g.name, g.visibility, g.status, g.price, g.currency, g.created_at,
+        (SELECT COUNT(*) FROM community_members m WHERE m.group_id = g.id)::int AS member_count,
+        (SELECT COUNT(*) FROM community_posts p WHERE p.group_id = g.id)::int AS post_count,
+        EXISTS (SELECT 1 FROM content_moderation cm WHERE cm.target_type = 'community_group' AND cm.target_id = g.id::text AND cm.status = 'restricted') AS restricted
+      FROM community_groups g
+      WHERE g.owner_id = ${creatorId}
+      ORDER BY g.created_at DESC
+      LIMIT 50
     `,
   ]);
 
@@ -621,6 +638,18 @@ export async function getAdminCreatorDetail(creatorId: string) {
       currency: String(row.currency),
       itemTitle: row.item_title ? String(row.item_title) : '',
       availableAt: new Date(String(row.available_at)).toISOString(),
+    })),
+    communities: communities.map((row) => ({
+      id: String(row.id),
+      name: String(row.name),
+      visibility: String(row.visibility),
+      status: String(row.status),
+      price: Number(row.price ?? 0),
+      currency: String(row.currency ?? 'XOF'),
+      memberCount: Number(row.member_count ?? 0),
+      postCount: Number(row.post_count ?? 0),
+      restricted: Boolean(row.restricted),
+      createdAt: new Date(String(row.created_at)).toISOString(),
     })),
     refunds: refundEntries.map((row) => ({
       kind: String(row.kind),
@@ -840,7 +869,21 @@ export async function updateAdminReportStatus(input: { reportId: string; action:
 
 export async function updateCreatorAdminStatus(input: { creatorId: string; action: CreatorAction; actor: AdminActor }) {
   if (!input.creatorId) throw new ApiError(400, 'CREATOR_REQUIRED', 'Créateur requis.');
-  if (!['verify', 'suspend', 'reactivate'].includes(input.action)) throw new ApiError(400, 'INVALID_ACTION', 'Action créateur invalide.');
+  if (!['verify', 'unverify', 'suspend', 'reactivate'].includes(input.action)) throw new ApiError(400, 'INVALID_ACTION', 'Action créateur invalide.');
+  if (input.action === 'unverify') {
+    const rows = await database()`
+      UPDATE creator_profiles SET verified_at = NULL, updated_at = now()
+      WHERE user_id = ${input.creatorId} AND verified_at IS NOT NULL
+      RETURNING user_id
+    `;
+    if (rows.length) {
+      await recordAudit(input.actor, { action: 'creator_unverified', entityType: 'user', entityId: input.creatorId });
+      await notifyUser(input.creatorId, { title: 'Badge vérifié retiré', body: 'L’équipe Kreya a retiré le badge vérifié de ta boutique. Écris au support pour en savoir plus.', category: 'system', route: '/creator-shop' });
+    }
+    const creator = (await listAdminCreators({ id: input.creatorId }))[0];
+    if (!creator) throw new ApiError(404, 'CREATOR_NOT_FOUND', 'Créateur introuvable.');
+    return creator;
+  }
   if (input.action === 'verify') {
     const rows = await database()`
       UPDATE creator_profiles

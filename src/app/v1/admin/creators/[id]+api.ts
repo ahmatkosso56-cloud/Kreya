@@ -16,7 +16,7 @@ export async function GET(request: Request, { id }: { id: string }) {
 export async function PATCH(request: Request, { id }: { id: string }) {
   try {
     const actor = await requireAdmin(request);
-    const body = await request.json() as { action?: 'verify' | 'suspend' | 'reactivate' };
+    const body = await request.json() as { action?: 'verify' | 'unverify' | 'suspend' | 'reactivate' };
     if (!body.action) throw new ApiError(400, 'ACTION_REQUIRED', 'Action requise.');
     return json(request, { creator: await updateCreatorAdminStatus({ creatorId: id, action: body.action, actor }) });
   } catch (error) {

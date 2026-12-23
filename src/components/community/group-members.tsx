@@ -5,7 +5,7 @@ import { LevelBadge } from '@/components/community/level-badge';
 import { Avatar } from '@/components/ui/avatar';
 import { Pill } from '@/components/ui/pill';
 import { palette } from '@/constants/kreya-theme';
-import type { CommunityMember, MemberRole } from '@/types/community';
+import type { CommunityBan, CommunityMember, MemberRole } from '@/types/community';
 import { confirmAction } from '@/utils/confirm';
 
 type Props = {
@@ -16,7 +16,10 @@ type Props = {
   error: string | null;
   onRetry: () => void;
   onSetRole: (member: CommunityMember, role: 'moderator' | 'member') => Promise<void>;
-  onRemove: (member: CommunityMember) => Promise<void>;
+  onRemove: (member: CommunityMember, ban: boolean) => Promise<void>;
+  /** Bannis, chargés seulement pour l’équipe. */
+  bans: CommunityBan[] | null;
+  onUnban: (ban: CommunityBan) => Promise<void>;
 };
 
 const sections: { role: MemberRole; title: string }[] = [
@@ -26,7 +29,7 @@ const sections: { role: MemberRole; title: string }[] = [
 ];
 
 /** Liste des membres par rôle, comme la colonne de droite d’un serveur Discord. */
-export function GroupMembers({ members, userId, myRole, isLoading, error, onRetry, onSetRole, onRemove }: Props) {
+export function GroupMembers({ members, userId, myRole, isLoading, error, onRetry, onSetRole, onRemove, bans, onUnban }: Props) {
   const [openFor, setOpenFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -85,8 +88,11 @@ export function GroupMembers({ members, userId, myRole, isLoading, error, onRetr
                         <Text style={{ color: palette.blue, fontWeight: '900' }}>{member.role === 'moderator' ? 'Retirer modérateur' : 'Nommer modérateur'}</Text>
                       </Pressable>
                     ) : null}
-                    <Pressable accessibilityRole="button" disabled={busy} onPress={() => confirmAction({ title: `Retirer ${member.name} ?`, message: 'Cette personne quitte la communauté. Ses messages restent visibles.', confirmLabel: 'Retirer', onConfirm: () => void run(() => onRemove(member)) })} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: palette.peach }}>
-                      <Text style={{ color: palette.danger, fontWeight: '900' }}>Retirer du groupe</Text>
+                    <Pressable accessibilityRole="button" disabled={busy} onPress={() => confirmAction({ title: `Retirer ${member.name} ?`, message: 'Cette personne quitte la communauté et peut la rejoindre à nouveau. Ses messages restent visibles.', confirmLabel: 'Retirer', onConfirm: () => void run(() => onRemove(member, false)) })} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: palette.peach }}>
+                      <Text style={{ color: palette.danger, fontWeight: '900' }}>Retirer</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" disabled={busy} onPress={() => confirmAction({ title: `Bannir ${member.name} ?`, message: 'Cette personne quitte la communauté et ne pourra plus la rejoindre, sauf si l’équipe lève le bannissement.', confirmLabel: 'Bannir', onConfirm: () => void run(() => onRemove(member, true)) })} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: palette.danger }}>
+                      <Text style={{ color: palette.white, fontWeight: '900' }}>Bannir</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -95,6 +101,23 @@ export function GroupMembers({ members, userId, myRole, isLoading, error, onRetr
           </View>
         );
       })}
+      {bans?.length ? (
+        <View style={{ gap: 10, paddingTop: 12, borderTopWidth: 1, borderTopColor: palette.line }}>
+          <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '900', letterSpacing: 0.6 }}>BANNIS — {bans.length}</Text>
+          {bans.map((ban) => (
+            <View key={ban.userId} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ opacity: 0.5 }}><Avatar name={ban.name} size={34} /></View>
+              <View style={{ flex: 1 }}>
+                <Text selectable style={{ color: palette.ink, fontWeight: '800' }}>{ban.name}</Text>
+                <Text style={{ color: palette.muted, fontSize: 12 }}>Banni le {new Date(ban.bannedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Lever le bannissement de ${ban.name}`} disabled={busy} onPress={() => void run(() => onUnban(ban))} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: palette.sand }}>
+                <Text style={{ color: palette.ink, fontWeight: '900' }}>Lever</Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }

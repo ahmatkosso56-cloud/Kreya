@@ -2,8 +2,11 @@
 // Exécuté par tests/run.mjs sur la base locale en mémoire.
 import assert from 'node:assert/strict';
 
+import { neon } from '@neondatabase/serverless';
+
 const api = process.env.KREYA_TEST_API_URL;
 if (!process.env.DATABASE_URL?.includes('kreya-local.test')) throw new Error('Ce scénario ne s’exécute que sur la base locale : lance « npm run test:api ».');
+const sql = neon(process.env.DATABASE_URL);
 const PASSWORD = 'Kreya-test-2026';
 let counter = 0;
 
@@ -108,6 +111,39 @@ const scenarios = {
     assert.equal((await request(`${members}/${bob.id}`, { method: 'DELETE', token: alice.token })).status, 403, 'redevenue membre, elle ne modère plus');
     await expectStatus(200, `${members}/${alice.id}`, { method: 'DELETE', token: owner.token });
     assert.equal((await request(members, { token: alice.token })).status, 200, 'groupe public : la liste reste visible');
+  },
+
+  async 'messages modifiés, bannissement, annonces notifiées'() {
+    const { owner, alice, bob, group, view } = await setup();
+    const posts = `/v1/groups/${group.id}/posts`;
+    const { post } = await expectStatus(201, posts, { method: 'POST', token: alice.token, body: { content: 'Je vend des bijou' } });
+    const edit = (user, content) => request(`${posts}/${post.id}`, { method: 'PATCH', token: user.token, body: { content } });
+    assert.equal((await edit(bob, 'Piraté')).data.code, 'AUTHOR_ONLY');
+    assert.equal((await edit(owner, 'Modéré')).data.code, 'AUTHOR_ONLY', 'l’équipe supprime, elle ne réécrit pas');
+    assert.equal((await edit(alice, 'x')).data.code, 'INVALID_CONTENT');
+    const edited = (await edit(alice, 'Je vends des bijoux')).data.post;
+    assert.equal(edited.content, 'Je vends des bijoux');
+    const seen = (await view(bob)).posts.find((item) => item.id === post.id);
+    assert.equal(seen.content, 'Je vends des bijoux');
+    assert.ok(seen.editedAt, 'marqué comme modifié');
+    await expectStatus(200, `${posts}/${post.id}`, { method: 'PATCH', token: owner.token, body: { pinned: true } });
+
+    // Bannir : retirée, et ne peut plus revenir tant que le bannissement n’est pas levé.
+    const members = `/v1/groups/${group.id}/members`;
+    await expectStatus(200, `${members}/${bob.id}?ban=1`, { method: 'DELETE', token: owner.token });
+    assert.equal((await request(`/v1/groups/${group.id}/join`, { method: 'POST', token: bob.token })).data.code, 'BANNED');
+    assert.equal((await request(`/v1/groups/${group.id}/bans`, { token: alice.token })).status, 403, 'liste réservée à l’équipe');
+    const { bans } = await expectStatus(200, `/v1/groups/${group.id}/bans`, { token: owner.token });
+    assert.deepEqual(bans.map((item) => item.name), [bob.name]);
+    await expectStatus(200, `/v1/groups/${group.id}/bans/${bob.id}`, { method: 'DELETE', token: owner.token });
+    await expectStatus(200, `/v1/groups/${group.id}/join`, { method: 'POST', token: bob.token });
+
+    // Un message dans un salon d’annonces prévient tous les membres, sauf l’auteur.
+    const { channel } = await expectStatus(201, `/v1/groups/${group.id}/channels`, { method: 'POST', token: owner.token, body: { name: 'annonces', emoji: '📣', staffOnly: true } });
+    await expectStatus(201, posts, { method: 'POST', token: owner.token, body: { content: 'Live vendredi à 19 h', channelId: channel.id } });
+    await expectStatus(201, posts, { method: 'POST', token: owner.token, body: { content: 'Message ordinaire' } });
+    const count = async (user) => (await sql`SELECT COUNT(*)::int AS count FROM notifications WHERE user_id = ${user.id} AND title LIKE ${'📣 Annonce%'}`)[0].count;
+    assert.deepEqual([await count(alice), await count(bob), await count(owner)], [1, 1, 0]);
   },
 };
 

@@ -1,6 +1,6 @@
 import { Link, useLocalSearchParams, type Href } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { GroupAgenda } from '@/components/community/group-agenda';
 import { GroupFeed } from '@/components/community/group-feed';
@@ -15,8 +15,9 @@ import { palette, softShadow } from '@/constants/kreya-theme';
 import { useCommunities } from '@/hooks/use-communities';
 import { useNowOnce } from '@/hooks/use-now';
 import { useRemoteLoad } from '@/hooks/use-remote-load';
+import { useStoredState } from '@/hooks/use-stored-state';
 import { useSession } from '@/providers/session-provider';
-import type { CommunityChannel, CommunityLeaderboard, CommunityMember, CommunityPost, MemberRole } from '@/types/community';
+import type { CommunityBan, CommunityChannel, CommunityLeaderboard, CommunityMember, CommunityPost, MemberRole } from '@/types/community';
 import { communityApi } from '@/utils/community-api';
 import { confirmAction } from '@/utils/confirm';
 import { liveApi } from '@/utils/live-api';
@@ -33,13 +34,14 @@ export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useSession();
   const now = useNowOnce();
-  const { groups, isLoading, error: loadError, reload, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, setPinned, createChannel, deleteChannel } = useCommunities();
+  const { groups, isLoading, error: loadError, reload, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, setPinned, createChannel, deleteChannel, editPost, deletePost } = useCommunities();
   const [tab, setTab] = useState<Tab>('feed');
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [levels, setLevels] = useState<Map<string, number>>(new Map());
   const [channel, setChannel] = useState<string | null>(null);
   const [members, setMembers] = useState<CommunityMember[] | null>(null);
+  const [bans, setBans] = useState<CommunityBan[] | null>(null);
   const group = groups.find((item) => item.id === id);
   const isOwner = !!group && group.ownerId === user?.id;
   const isMember = !!user && !!group && group.memberIds.includes(user.id);
@@ -52,6 +54,36 @@ export default function GroupScreen() {
   const myRole: MemberRole | null = isOwner ? 'owner' : isMember ? group?.myRole ?? 'member' : null;
   const canModerate = myRole === 'owner' || myRole === 'moderator';
   const roles = new Map((members ?? []).map((member) => [member.userId, member.role]));
+  useRemoteLoad(communityApi.enabled && canModerate && id ? `group-bans.${id}.${memberCount}` : null, () => communityApi.bans(id), setBans);
+
+  // Non lus par salon : on retient, pour chaque salon, la date du dernier message vu.
+  const [seen, setSeen] = useStoredState<Record<string, string>>(`kreya.channel-seen.${user?.id ?? 'guest'}.${id}`, {});
+  const latest: Record<string, string> = {};
+  const unread = new Map<string, number>();
+  for (const post of group?.posts ?? []) {
+    const key = post.channelId ?? 'general';
+    if (!latest[key] || post.createdAt > latest[key]) latest[key] = post.createdAt;
+    if (post.authorId !== user?.id && seen[key] && post.createdAt > seen[key]) unread.set(key, (unread.get(key) ?? 0) + 1);
+  }
+  const currentKey = channel ?? 'general';
+  const latestSignature = JSON.stringify(latest);
+  useEffect(() => {
+    const latestByChannel = JSON.parse(latestSignature) as Record<string, string>;
+    const next = { ...seen };
+    let changed = false;
+    for (const [key, value] of Object.entries(latestByChannel)) {
+      // Première visite : rien n’est « non lu ». Salon ouvert : tout est lu.
+      if ((!next[key] || key === currentKey) && next[key] !== value) { next[key] = value; changed = true; }
+    }
+    if (changed) setSeen(next);
+  }, [latestSignature, currentKey, seen, setSeen]);
+
+  // Le fil se met à jour tout seul tant que la page est ouverte et l’application au premier plan.
+  useEffect(() => {
+    if (!canRead) return;
+    const timer = setInterval(() => { if (AppState.currentState === 'active') reload(); }, 20_000);
+    return () => clearInterval(timer);
+  }, [canRead, reload]);
 
   if (!group && isLoading) return <LoadingView />;
   if (!group) return <StateMessage icon="#" title="Groupe introuvable" message={loadError ?? 'Il a peut-être été supprimé.'} actionLabel="Réessayer" onAction={reload} />;
@@ -84,10 +116,22 @@ export default function GroupScreen() {
     await communityApi.setRole(current.id, member.userId, role);
     setMembers((list) => list?.map((item) => item.userId === member.userId ? { ...item, role } : item).sort((a, b) => ['owner', 'moderator', 'member'].indexOf(a.role) - ['owner', 'moderator', 'member'].indexOf(b.role)) ?? null);
   }
-  async function removeFromGroup(member: CommunityMember) {
-    await communityApi.removeMember(current.id, member.userId);
+  async function removeFromGroup(member: CommunityMember, ban: boolean) {
+    await communityApi.removeMember(current.id, member.userId, ban);
     setMembers((list) => list?.filter((item) => item.userId !== member.userId) ?? null);
+    if (ban) setBans((list) => [{ userId: member.userId, name: member.name, bannedAt: new Date().toISOString() }, ...(list ?? [])]);
+    reload();
   }
+  async function liftBan(ban: CommunityBan) {
+    await communityApi.unban(current.id, ban.userId);
+    setBans((list) => list?.filter((item) => item.userId !== ban.userId) ?? null);
+  }
+  const removePost = (post: CommunityPost) => confirmAction({
+    title: 'Supprimer ce message ?',
+    message: 'Ses commentaires et réactions seront aussi supprimés.',
+    confirmLabel: 'Supprimer',
+    onConfirm: () => void run(() => deletePost(current.id, post.id)),
+  });
 
   function joinArea() {
     if (isMember || isOwner) return null;
@@ -150,7 +194,7 @@ export default function GroupScreen() {
         ))}
       </View>
 
-      {activeTab === 'feed' ? <GroupFeed group={current} userId={user?.id} userName={user?.name} canPost={isMember || isOwner} canModerate={canModerate} levels={levels} roles={roles} now={now} channel={channel} onChannel={setChannel} onCreateChannel={addChannel} onDeleteChannel={removeChannel} onPublish={(content, channelId) => addPost(current.id, content, channelId).catch((caught) => { setError(caught instanceof Error ? caught.message : 'Publication impossible.'); throw caught; })} onLike={like} onReact={react} onPin={pin} /> : null}
+      {activeTab === 'feed' ? <GroupFeed group={current} userId={user?.id} userName={user?.name} canPost={isMember || isOwner} canModerate={canModerate} levels={levels} roles={roles} now={now} channel={channel} onChannel={setChannel} onCreateChannel={addChannel} onDeleteChannel={removeChannel} onPublish={(content, channelId) => addPost(current.id, content, channelId).catch((caught) => { setError(caught instanceof Error ? caught.message : 'Publication impossible.'); throw caught; })} onLike={like} onReact={react} onPin={pin} onEdit={(post, content) => editPost(current.id, post.id, content)} onDelete={removePost} unread={unread} /> : null}
       {activeTab === 'agenda' ? <GroupAgenda groupId={current.id} isOwner={isOwner} /> : null}
       {activeTab === 'leaderboard' ? <GroupLeaderboard groupId={current.id} userId={user?.id} /> : null}
       {activeTab === 'about' ? (
@@ -167,7 +211,7 @@ export default function GroupScreen() {
             <Text selectable style={{ color: palette.muted, fontSize: 15, lineHeight: 23 }}>{current.description}</Text>
             <Text selectable style={{ color: palette.muted }}>Créée le {new Date(current.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</Text>
           </View>
-          {canRead ? <GroupMembers members={members} userId={user?.id} myRole={myRole} isLoading={membersLoad.isLoading} error={membersLoad.error} onRetry={membersLoad.reload} onSetRole={changeRole} onRemove={removeFromGroup} /> : null}
+          {canRead ? <GroupMembers members={members} userId={user?.id} myRole={myRole} isLoading={membersLoad.isLoading} error={membersLoad.error} onRetry={membersLoad.reload} onSetRole={changeRole} onRemove={removeFromGroup} bans={canModerate ? bans : null} onUnban={liftBan} /> : null}
           <View style={{ padding: 18, gap: 8, borderRadius: 22, backgroundColor: palette.sand }}>
             <Text style={{ color: palette.ink, fontWeight: '900' }}>Ici, chacun progresse</Text>
             <Text selectable style={{ color: palette.muted, lineHeight: 21 }}>Chaque publication, commentaire et encouragement rapporte des points. Les niveaux montrent qui fait vivre la communauté.</Text>

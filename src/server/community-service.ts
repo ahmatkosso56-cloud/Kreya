@@ -7,7 +7,7 @@ import type { CommunityChannel, CommunityComment, CommunityGroup, CommunityLeade
 
 type GroupRow = { id: string; owner_id: string; name: string; description: string; visibility: GroupVisibility; accent: string; created_at: string | Date };
 type MemberRow = { group_id: string; user_id: string; role: 'owner' | 'moderator' | 'member' };
-type PostRow = { id: string; group_id: string; author_id: string; author_name: string; content: string; pinned: boolean; channel_id: string | null; created_at: string | Date };
+type PostRow = { id: string; group_id: string; author_id: string; author_name: string; content: string; pinned: boolean; channel_id: string | null; edited_at: string | Date | null; created_at: string | Date };
 type ChannelRow = { id: string; group_id: string; name: string; emoji: string; staff_only: boolean };
 type ReactionRow = { post_id: string; user_id: string; emoji: ReactionEmoji };
 type CommentRow = { id: string; post_id: string; author_id: string; author_name: string; content: string; created_at: string | Date };
@@ -29,7 +29,7 @@ async function hydrateGroups(rows: GroupRow[], userId: string): Promise<Communit
   const members = await database().query('SELECT group_id, user_id, role FROM community_members WHERE group_id = ANY($1::uuid[])', [ids]) as MemberRow[];
   const readableIds = rows.filter((row) => row.visibility === 'public' || row.owner_id === userId || members.some((member) => member.group_id === row.id && member.user_id === userId)).map((row) => row.id);
   const posts = readableIds.length
-    ? await database().query(`SELECT p.id, p.group_id, p.author_id, u.name AS author_name, p.content, p.pinned, p.channel_id, p.created_at FROM community_posts p JOIN users u ON u.id = p.author_id WHERE p.group_id = ANY($1::uuid[]) AND ${notRestricted('community_post', 'p.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $2 AND b.blocked_id = p.author_id) ORDER BY p.pinned DESC, p.created_at DESC`, [readableIds, userId]) as PostRow[]
+    ? await database().query(`SELECT p.id, p.group_id, p.author_id, u.name AS author_name, p.content, p.pinned, p.channel_id, p.edited_at, p.created_at FROM community_posts p JOIN users u ON u.id = p.author_id WHERE p.group_id = ANY($1::uuid[]) AND ${notRestricted('community_post', 'p.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $2 AND b.blocked_id = p.author_id) ORDER BY p.pinned DESC, p.created_at DESC`, [readableIds, userId]) as PostRow[]
     : [];
   const postIds = posts.map((post) => post.id);
   const comments = postIds.length
@@ -84,6 +84,7 @@ async function hydrateGroups(rows: GroupRow[], userId: string): Promise<Communit
       })),
       pinned: post.pinned,
       channelId: post.channel_id,
+      editedAt: post.edited_at ? new Date(post.edited_at).toISOString() : null,
       reactions: groupReactions(reactions.filter((reaction) => reaction.post_id === post.id)),
     })),
     createdAt: new Date(row.created_at).toISOString(),
@@ -137,6 +138,8 @@ export async function joinGroup(groupId: string, userId: string): Promise<'joine
   const group = await groupInfo(groupId);
   const members = await database()`SELECT 1 FROM community_members WHERE group_id = ${groupId} AND user_id = ${userId}`;
   if (members.length) return 'joined';
+  const bans = await database()`SELECT 1 FROM community_bans WHERE group_id = ${groupId} AND user_id = ${userId}`;
+  if (bans.length) throw new ApiError(403, 'BANNED', 'L’équipe de cette communauté ne t’autorise plus à la rejoindre.');
   if (group.visibility === 'premium') throw new ApiError(402, 'PREMIUM_ACCESS_REQUIRED', 'L’abonnement aux groupes premium n’est pas encore disponible.');
   if (group.visibility === 'public') {
     await database()`INSERT INTO community_members (group_id, user_id) VALUES (${groupId}, ${userId}) ON CONFLICT DO NOTHING`;
@@ -180,6 +183,7 @@ export async function addPost(groupId: string, userId: string, value: unknown) {
   const role = await requireMember(groupId, userId);
   const content = typeof (value as { content?: unknown })?.content === 'string' ? (value as { content: string }).content.trim() : '';
   if (content.length < 2 || content.length > 5000) throw new ApiError(400, 'INVALID_CONTENT', 'Publication invalide.');
+  let isAnnouncement = false;
   const rawChannel = (value as { channelId?: unknown })?.channelId;
   const channelId = typeof rawChannel === 'string' && rawChannel ? rawChannel : null;
   if (channelId) {
@@ -187,11 +191,35 @@ export async function addPost(groupId: string, userId: string, value: unknown) {
     const channels = await database().query('SELECT staff_only FROM community_channels WHERE id = $1 AND group_id = $2', [channelId, groupId]) as { staff_only: boolean }[];
     if (!channels[0]) throw new ApiError(404, 'CHANNEL_NOT_FOUND', 'Salon introuvable.');
     if (channels[0].staff_only && role === 'member') throw new ApiError(403, 'STAFF_ONLY_CHANNEL', 'Seule l’équipe de la communauté publie dans ce salon.');
+    isAnnouncement = channels[0].staff_only;
   }
   const rows = await database().query('INSERT INTO community_posts (group_id, author_id, content, channel_id) VALUES ($1, $2, $3, $4) RETURNING id, content, pinned, created_at', [groupId, userId, content, channelId]) as { id: string; content: string; pinned: boolean; created_at: string | Date }[];
   const users = await database().query('SELECT name FROM users WHERE id = $1', [userId]) as { name: string }[];
   const row = rows[0];
+  if (isAnnouncement) await announceToMembers(groupId, userId, content);
   return { id: row.id, authorId: userId, authorName: users[0].name, content: row.content, createdAt: new Date(row.created_at).toISOString(), likedBy: [], comments: [], pinned: row.pinned, channelId, reactions: [] } satisfies CommunityPost;
+}
+
+/** Un message dans un salon d’annonces prévient tous les membres, sauf son auteur. */
+async function announceToMembers(groupId: string, authorId: string, content: string) {
+  const group = await groupInfo(groupId);
+  const members = await database()`SELECT user_id FROM community_members WHERE group_id = ${groupId} AND user_id <> ${authorId}` as { user_id: string }[];
+  const notification = { title: `📣 Annonce dans ${group.name}`, body: content.slice(0, 140), category: 'community' as const, route: groupRoute(groupId) };
+  for (let index = 0; index < members.length; index += 20) {
+    await Promise.all(members.slice(index, index + 20).map((member) => notifyUser(member.user_id, notification)));
+  }
+}
+
+/** L’auteur modifie le texte de son message. */
+export async function editPost(groupId: string, postId: string, userId: string, value: unknown) {
+  await requireMember(groupId, userId);
+  const content = typeof (value as { content?: unknown })?.content === 'string' ? (value as { content: string }).content.trim() : '';
+  if (content.length < 2 || content.length > 5000) throw new ApiError(400, 'INVALID_CONTENT', 'Publication invalide.');
+  const posts = await database().query('SELECT author_id FROM community_posts WHERE id = $1 AND group_id = $2', [postId, groupId]) as { author_id: string }[];
+  if (!posts[0]) throw new ApiError(404, 'POST_NOT_FOUND', 'Publication introuvable.');
+  if (posts[0].author_id !== userId) throw new ApiError(403, 'AUTHOR_ONLY', 'Seul l’auteur peut modifier ce message.');
+  const rows = await database().query('UPDATE community_posts SET content = $1, edited_at = now(), updated_at = now() WHERE id = $2 RETURNING edited_at', [content, postId]) as { edited_at: string | Date }[];
+  return { content, editedAt: new Date(rows[0].edited_at).toISOString() };
 }
 
 export async function togglePostLike(groupId: string, postId: string, userId: string) {

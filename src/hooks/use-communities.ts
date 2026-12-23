@@ -145,6 +145,12 @@ export function useCommunities() {
     }));
   }
 
+  /** L’auteur corrige son message. */
+  async function editPost(groupId: string, postId: string, content: string) {
+    const result = remoteEnabled ? await communityApi.editPost(groupId, postId, content) : { content, editedAt: new Date().toISOString() };
+    patchPost(groupId, postId, (post) => ({ ...post, ...result }));
+  }
+
   async function deletePost(groupId: string, postId: string) {
     if (remoteEnabled) await communityApi.deletePost(groupId, postId);
     patchGroup(groupId, (group) => ({ ...group, posts: group.posts.filter((post) => post.id !== postId) }));
@@ -164,5 +170,5 @@ export function useCommunities() {
     })));
   }
 
-  return { groups, isLoading, error, reload, createGroup, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, addComment, setPinned, createChannel, deleteChannel, deletePost, removeGroup, blockUser };
+  return { groups, isLoading, error, reload, createGroup, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, addComment, setPinned, createChannel, deleteChannel, editPost, deletePost, removeGroup, blockUser };
 }

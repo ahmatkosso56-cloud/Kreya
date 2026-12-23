@@ -33,14 +33,30 @@ type Props = {
   onLike: (postId: string) => void;
   onReact: (postId: string, emoji: ReactionEmoji) => void;
   onPin: (post: CommunityPost) => void;
+  onEdit: (post: CommunityPost, content: string) => Promise<void>;
+  onDelete: (post: CommunityPost) => void;
+  /** Messages non lus par salon (clé : id du salon, « general » pour général). */
+  unread: Map<string, number>;
 };
 
 const channelEmojis = ['#', '📣', '👋', '💬', '❓', '🎯', '💡', '🏆', '📚', '🎥', '🛍️', '🎉'];
 
-export function GroupFeed({ group, userId, userName, canPost, canModerate, levels, roles, now, channel, onChannel, onCreateChannel, onDeleteChannel, onPublish, onLike, onReact, onPin }: Props) {
+export function GroupFeed({ group, userId, userName, canPost, canModerate, levels, roles, now, channel, onChannel, onCreateChannel, onDeleteChannel, onPublish, onLike, onReact, onPin, onEdit, onDelete, unread }: Props) {
   const [content, setContent] = useState('');
   const [isPosting, setIsPosting] = useState(false);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  async function saveEdit(post: CommunityPost) {
+    if (!editing || editing.draft.trim().length < 2) return;
+    setIsSaving(true); setEditError(null);
+    try { await onEdit(post, editing.draft.trim()); setEditing(null); }
+    catch (caught) { setEditError(caught instanceof Error ? caught.message : 'Modification impossible.'); }
+    finally { setIsSaving(false); }
+  }
   const ready = content.trim().length >= 2;
   const channels = [generalChannel, ...(group.channels ?? [])];
   const current = channels.find((item) => item.id === channel) ?? generalChannel;
@@ -57,7 +73,7 @@ export function GroupFeed({ group, userId, userName, canPost, canModerate, level
 
   return (
     <View style={{ gap: 14 }}>
-      <ChannelBar channels={channels} current={current} counts={counts} canManage={canModerate} onChannel={onChannel} onCreate={onCreateChannel} />
+      <ChannelBar channels={channels} current={current} counts={counts} unread={unread} canManage={canModerate} onChannel={onChannel} onCreate={onCreateChannel} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 4 }}>
         <Text style={{ fontSize: 18 }}>{current.emoji}</Text>
         <View style={{ flex: 1 }}>
@@ -106,15 +122,42 @@ export function GroupFeed({ group, userId, userName, canPost, canModerate, level
                   <Text selectable style={{ color: palette.ink, fontWeight: '900' }}>{post.authorName}</Text>
                   {role === 'owner' ? <Pill label="ANIMATEUR" tone="green" /> : role === 'moderator' ? <Pill label="MODÉRATEUR" tone="blue" /> : null}
                 </View>
-                <Text style={{ color: palette.muted, fontSize: 12 }}>{relative(post.createdAt, now)}</Text>
+                <Text style={{ color: palette.muted, fontSize: 12 }}>{relative(post.createdAt, now)}{post.editedAt ? ' · modifié' : ''}</Text>
               </View>
-              {canModerate ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={post.pinned ? 'Détacher la publication' : 'Épingler la publication'} hitSlop={10} onPress={() => onPin(post)} style={{ padding: 6 }}>
-                  <Text style={{ color: post.pinned ? palette.coral : palette.muted, fontSize: 12, fontWeight: '900' }}>{post.pinned ? 'Détacher' : 'Épingler'}</Text>
+              {userId ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Actions sur le message" hitSlop={10} onPress={() => setMenuFor(menuFor === post.id ? null : post.id)} style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: menuFor === post.id ? palette.ink : 'transparent' }}>
+                  <Text style={{ color: menuFor === post.id ? palette.white : palette.muted, fontWeight: '900' }}>⋯</Text>
                 </Pressable>
               ) : null}
             </View>
-            <Text selectable style={{ color: palette.ink, fontSize: 15, lineHeight: 23 }}>{post.content}</Text>
+            {menuFor === post.id ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {canModerate ? <MenuAction label={post.pinned ? '📌 Détacher' : '📌 Épingler'} onPress={() => { setMenuFor(null); onPin(post); }} /> : null}
+                {post.authorId === userId ? <MenuAction label="✎ Modifier" onPress={() => { setMenuFor(null); setEditError(null); setEditing({ id: post.id, draft: post.content }); }} /> : null}
+                {post.authorId === userId || canModerate ? <MenuAction label="Supprimer" danger onPress={() => { setMenuFor(null); onDelete(post); }} /> : null}
+                {post.authorId !== userId ? (
+                  <Link href={{ pathname: '/report-content', params: { targetType: 'community_post', targetId: post.id, title: post.content.slice(0, 80) } } as unknown as Href} asChild>
+                    <Pressable accessibilityRole="button" style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: palette.sand }}>
+                      <Text style={{ color: palette.danger, fontSize: 13, fontWeight: '900' }}>⚑ Signaler</Text>
+                    </Pressable>
+                  </Link>
+                ) : null}
+              </View>
+            ) : null}
+            {editing?.id === post.id ? (
+              <View style={{ gap: 8 }}>
+                <TextInput accessibilityLabel="Modifier le message" value={editing.draft} onChangeText={(draft) => setEditing({ id: post.id, draft })} multiline autoFocus textAlignVertical="top" style={{ minHeight: 80, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: palette.blue, color: palette.ink, fontSize: 15, lineHeight: 22 }} />
+                {editError ? <Text accessibilityRole="alert" style={{ color: palette.danger, fontWeight: '800' }}>{editError}</Text> : null}
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+                  <MenuAction label="Annuler" onPress={() => setEditing(null)} />
+                  <Pressable accessibilityRole="button" disabled={isSaving || editing.draft.trim().length < 2} onPress={() => void saveEdit(post)} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12, backgroundColor: palette.blue, opacity: isSaving ? 0.6 : 1 }}>
+                    <Text style={{ color: palette.white, fontSize: 13, fontWeight: '900' }}>{isSaving ? 'Enregistrement…' : 'Enregistrer'}</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : (
+              <Text selectable style={{ color: palette.ink, fontSize: 15, lineHeight: 23 }}>{post.content}</Text>
+            )}
             {reactions.length || pickerFor === post.id ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                 {reactions.map((reaction) => {
@@ -163,7 +206,7 @@ export function GroupFeed({ group, userId, userName, canPost, canModerate, level
   );
 }
 
-function ChannelBar({ channels, current, counts, canManage, onChannel, onCreate }: { channels: CommunityChannel[]; current: CommunityChannel; counts: Map<string | null, number>; canManage: boolean; onChannel: (id: string | null) => void; onCreate: Props['onCreateChannel'] }) {
+function ChannelBar({ channels, current, counts, unread, canManage, onChannel, onCreate }: { channels: CommunityChannel[]; current: CommunityChannel; counts: Map<string | null, number>; unread: Map<string, number>; canManage: boolean; onChannel: (id: string | null) => void; onCreate: Props['onCreateChannel'] }) {
   const [isOpen, setIsOpen] = useState(false);
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('#');
@@ -185,11 +228,16 @@ function ChannelBar({ channels, current, counts, canManage, onChannel, onCreate 
         {channels.map((item) => {
           const selected = item.id === current.id;
           const count = counts.get(item.id) ?? 0;
+          const fresh = selected ? 0 : unread.get(item.id ?? 'general') ?? 0;
           return (
-            <Pressable key={item.id ?? 'general'} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Salon ${item.name}, ${count} message${count === 1 ? '' : 's'}`} onPress={() => onChannel(item.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 14, backgroundColor: selected ? palette.plum : palette.white, borderWidth: 1, borderColor: selected ? palette.plum : palette.line }}>
+            <Pressable key={item.id ?? 'general'} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Salon ${item.name}, ${count} message${count === 1 ? '' : 's'}${fresh ? `, ${fresh} non lu${fresh === 1 ? '' : 's'}` : ''}`} onPress={() => onChannel(item.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 14, backgroundColor: selected ? palette.plum : palette.white, borderWidth: 1, borderColor: selected ? palette.plum : palette.line }}>
               <Text style={{ color: selected ? palette.lilac : palette.muted, fontWeight: '900' }}>{item.emoji}</Text>
               <Text style={{ color: selected ? palette.white : palette.ink, fontWeight: '800' }}>{item.name}</Text>
-              {count ? <Text style={{ color: selected ? palette.lilac : palette.muted, fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'] }}>{count}</Text> : null}
+              {fresh ? (
+                <View style={{ minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: palette.live, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ color: palette.white, fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'] }}>{fresh}</Text>
+                </View>
+              ) : count ? <Text style={{ color: selected ? palette.lilac : palette.muted, fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'] }}>{count}</Text> : null}
             </Pressable>
           );
         })}
@@ -226,5 +274,13 @@ function ChannelBar({ channels, current, counts, canManage, onChannel, onCreate 
         </View>
       ) : null}
     </View>
+  );
+}
+
+function MenuAction({ label, onPress, danger }: { label: string; onPress: () => void; danger?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: danger ? palette.peach : palette.sand }}>
+      <Text style={{ color: danger ? palette.danger : palette.ink, fontSize: 13, fontWeight: '900' }}>{label}</Text>
+    </Pressable>
   );
 }

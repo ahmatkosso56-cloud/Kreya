@@ -10,6 +10,8 @@ export type PostReaction = { emoji: ReactionEmoji; userIds: string[] };
 export type CommunityChannel = { id: string | null; name: string; emoji: string; staffOnly: boolean };
 export const generalChannel: CommunityChannel = { id: null, name: 'général', emoji: '#', staffOnly: false };
 
+export type CommunityBan = { userId: string; name: string; bannedAt: string };
+
 export type CommunityMember = { userId: string; name: string; role: MemberRole; joinedAt: string; level: number; totalPoints: number };
 
 export type CommunityComment = {
@@ -31,6 +33,8 @@ export type CommunityPost = {
   pinned: boolean;
   /** Salon du message ; absent ou null : « général ». */
   channelId?: string | null;
+  /** Date de la dernière modification par l’auteur. */
+  editedAt?: string | null;
   reactions?: PostReaction[];
 };
 

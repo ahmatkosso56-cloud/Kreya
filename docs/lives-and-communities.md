@@ -35,7 +35,11 @@ La page d’une communauté a quatre onglets : Discussions, Agenda, Classement, 
 
 - **Salons** : « général » existe toujours (un message sans `channel_id` y appartient). Le propriétaire et les modérateurs créent jusqu’à 10 autres salons, avec une icône ; le nom passe en minuscules avec des tirets. Un salon « annonces » (`staffOnly`) n’accepte que les messages de l’équipe. Supprimer un salon renvoie ses messages dans « général ».
 - **Réactions** : 👍 😂 🔥 👏 🙏 🎉, une fois chacune par membre ; un second clic la retire. Elles ne rapportent pas de points (le « J’aime » si).
-- **Rôles** : propriétaire, modérateur, membre. Le propriétaire nomme ou retire les modérateurs. Les modérateurs épinglent, suppriment des messages, gèrent les salons et retirent des membres (pas d’autres modérateurs). Seul le propriétaire accepte les demandes d’adhésion. Un membre retiré d’un groupe public peut le rejoindre à nouveau : il n’y a pas encore de bannissement.
+- **Rôles** : propriétaire, modérateur, membre. Le propriétaire nomme ou retire les modérateurs. Les modérateurs épinglent, suppriment des messages, gèrent les salons et retirent des membres (pas d’autres modérateurs). Seul le propriétaire accepte les demandes d’adhésion.
+- **Retirer ou bannir** : un membre retiré peut revenir (ou refaire une demande) ; un membre banni ne peut plus rejoindre ni demander, jusqu’à ce que l’équipe lève le bannissement (`GET /v1/groups/:id/bans`, `DELETE /v1/groups/:id/bans/:userId`, `DELETE /v1/groups/:id/members/:userId?ban=1`).
+- **Messages** : l’auteur modifie son message (`PATCH /v1/groups/:id/posts/:postId` avec `{ content }`, mention « modifié ») ; l’auteur, le propriétaire et les modérateurs le suppriment ; les autres peuvent le signaler.
+- **Annonces** : un message dans un salon d’annonces envoie une notification à tous les membres, sauf son auteur.
+- **Non lus** : l’app retient, sur l’appareil, le dernier message vu dans chaque salon et affiche un compteur rouge sur les autres. Le fil se recharge toutes les 20 secondes tant que la page est ouverte et l’application au premier plan (pas encore de temps réel).
 
 | Route | Rôle |
 | --- | --- |

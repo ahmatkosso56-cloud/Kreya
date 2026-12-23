@@ -19,7 +19,8 @@ export default function PostScreen() {
 
   if ((!group || !post) && isLoading) return <LoadingView />;
   if (!group || !post) return <StateMessage title="Publication introuvable" message={loadError ?? 'Elle a peut-être été supprimée.'} actionLabel="Réessayer" onAction={reload} />;
-  const canModerate = group.ownerId === user?.id || post.authorId === user?.id;
+  // L’auteur, le propriétaire et les modérateurs peuvent supprimer.
+  const canModerate = group.ownerId === user?.id || post.authorId === user?.id || group.myRole === 'moderator';
   const canComment = !!user && group.memberIds.includes(user.id);
   const liked = !!user && post.likedBy.includes(user.id);
 

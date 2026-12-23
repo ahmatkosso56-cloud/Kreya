@@ -4,7 +4,7 @@ import { ApiError } from '@/server/http';
 import { notRestricted } from '@/server/moderation';
 import { notifyUser } from '@/server/notification-service';
 import { groupInfo, requireMember } from '@/server/community-service';
-import { reactionEmojis, type CommunityChannel, type CommunityMember, type MemberRole, type PostReaction, type ReactionEmoji } from '@/types/community';
+import { reactionEmojis, type CommunityBan, type CommunityChannel, type CommunityMember, type MemberRole, type PostReaction, type ReactionEmoji } from '@/types/community';
 
 const MAX_CHANNELS = 10;
 const channelEmojis = ['#', '📣', '👋', '💬', '❓', '🎯', '💡', '🏆', '📚', '🎥', '🛍️', '🎉'];
@@ -110,8 +110,11 @@ export async function setMemberRole(groupId: string, actorId: string, targetId: 
   if (role === 'moderator') await notifyUser(targetId, { title: 'Tu es modérateur', body: `Tu peux maintenant épingler, modérer et gérer les salons de « ${group.name} ».`, category: 'community', route: groupRoute(groupId) });
 }
 
-/** Retire un membre du groupe. Le propriétaire peut retirer tout le monde ; un modérateur, seulement les membres. */
-export async function removeMember(groupId: string, actorId: string, targetId: string) {
+/**
+ * Retire un membre du groupe. Le propriétaire peut retirer tout le monde ; un modérateur, seulement les membres.
+ * Avec `ban`, la personne ne peut plus rejoindre ni demander à rejoindre.
+ */
+export async function removeMember(groupId: string, actorId: string, targetId: string, ban = false) {
   if (!isUuid(groupId) || !isUuid(targetId)) throw new ApiError(404, 'MEMBER_NOT_FOUND', 'Membre introuvable.');
   const group = await groupInfo(groupId);
   const actorRole = await requireStaff(groupId, actorId);
@@ -120,8 +123,29 @@ export async function removeMember(groupId: string, actorId: string, targetId: s
   const targets = await database().query('SELECT role FROM community_members WHERE group_id = $1 AND user_id = $2', [groupId, targetId]) as { role: MemberRole }[];
   if (!targets[0]) throw new ApiError(404, 'MEMBER_NOT_FOUND', 'Membre introuvable.');
   if (actorRole === 'moderator' && targets[0].role !== 'member') throw new ApiError(403, 'OWNER_REQUIRED', 'Seul le propriétaire peut retirer un modérateur.');
-  await database().query('DELETE FROM community_members WHERE group_id = $1 AND user_id = $2', [groupId, targetId]);
-  await notifyUser(targetId, { title: 'Tu ne fais plus partie d’une communauté', body: `L’équipe de « ${group.name} » t’a retiré du groupe.`, category: 'community', route: '/communities' });
+  const sql = database();
+  await sql.transaction([
+    sql`DELETE FROM community_members WHERE group_id = ${groupId} AND user_id = ${targetId}`,
+    sql`DELETE FROM community_join_requests WHERE group_id = ${groupId} AND user_id = ${targetId}`,
+    ...(ban ? [sql`INSERT INTO community_bans (group_id, user_id, banned_by) VALUES (${groupId}, ${targetId}, ${actorId}) ON CONFLICT DO NOTHING`] : []),
+  ]);
+  await notifyUser(targetId, { title: 'Tu ne fais plus partie d’une communauté', body: ban ? `L’équipe de « ${group.name} » t’a retiré du groupe et ne t’autorise plus à revenir.` : `L’équipe de « ${group.name} » t’a retiré du groupe.`, category: 'community', route: '/communities' });
+}
+
+/** Personnes bannies, visibles de l’équipe. */
+export async function listBans(groupId: string, userId: string): Promise<CommunityBan[]> {
+  if (!isUuid(groupId)) throw new ApiError(404, 'GROUP_NOT_FOUND', 'Groupe introuvable.');
+  await requireStaff(groupId, userId);
+  const rows = await database().query('SELECT b.user_id, u.name, b.created_at FROM community_bans b JOIN users u ON u.id = b.user_id WHERE b.group_id = $1 ORDER BY b.created_at DESC', [groupId]) as { user_id: string; name: string; created_at: string | Date }[];
+  return rows.map((row) => ({ userId: row.user_id, name: row.name, bannedAt: new Date(row.created_at).toISOString() }));
+}
+
+/** Lève un bannissement : la personne peut de nouveau rejoindre. */
+export async function unban(groupId: string, userId: string, targetId: string) {
+  if (!isUuid(groupId) || !isUuid(targetId)) throw new ApiError(404, 'BAN_NOT_FOUND', 'Bannissement introuvable.');
+  await requireStaff(groupId, userId);
+  const rows = await database().query('DELETE FROM community_bans WHERE group_id = $1 AND user_id = $2 RETURNING user_id', [groupId, targetId]);
+  if (!rows.length) throw new ApiError(404, 'BAN_NOT_FOUND', 'Bannissement introuvable.');
 }
 
 export { channelEmojis, MAX_CHANNELS };

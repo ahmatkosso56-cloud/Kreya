@@ -13,8 +13,12 @@ export async function PATCH(request: Request, { id, userId }: { id: string; user
   } catch (error) { return errorResponse(request, error); }
 }
 
-/** Retire un membre de la communauté. */
+/** Retire un membre de la communauté ; `?ban=1` l’empêche aussi de revenir. */
 export async function DELETE(request: Request, { id, userId }: { id: string; userId: string }) {
-  try { await removeMember(id, (await requireUser(request)).id, userId); return json(request, { success: true }); }
+  try {
+    const ban = new URL(request.url).searchParams.get('ban') === '1';
+    await removeMember(id, (await requireUser(request)).id, userId, ban);
+    return json(request, { success: true });
+  }
   catch (error) { return errorResponse(request, error); }
 }

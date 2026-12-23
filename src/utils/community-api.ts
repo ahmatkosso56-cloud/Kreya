@@ -4,6 +4,7 @@ import { apiEnabled, apiRequest as request } from '@/utils/api-client';
 export const communityApi = {
   enabled: apiEnabled,
   async list() { return (await request<{ groups: CommunityGroup[] }>('/v1/groups')).groups; },
+  async get(groupId: string) { return (await request<{ group: CommunityGroup }>(`/v1/groups/${groupId}`)).group; },
   async create(name: string, description: string, visibility: GroupVisibility) { return (await request<{ group: CommunityGroup }>('/v1/groups', { method: 'POST', body: JSON.stringify({ name, description, visibility }) })).group; },
   async join(groupId: string) { return (await request<{ status: 'joined' | 'requested' }>(`/v1/groups/${groupId}/join`, { method: 'POST' })).status; },
   leave(groupId: string) { return request<void>(`/v1/groups/${groupId}/join`, { method: 'DELETE' }); },

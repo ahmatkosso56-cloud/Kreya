@@ -31,7 +31,7 @@ async function setup() {
   const bob = await register('client', 'bob');
   const { group } = await expectStatus(201, '/v1/groups', { method: 'POST', token: owner.token, body: { name: 'Serveur des créatrices', description: 'Un groupe public pour les tests.', visibility: 'public' } });
   for (const user of [alice, bob]) await expectStatus(200, `/v1/groups/${group.id}/join`, { method: 'POST', token: user.token });
-  const view = async (user) => (await expectStatus(200, '/v1/groups', { token: user.token })).groups.find((item) => item.id === group.id);
+  const view = async (user) => (await expectStatus(200, `/v1/groups/${group.id}`, { token: user.token })).group;
   return { owner, alice, bob, group, view };
 }
 
@@ -72,6 +72,12 @@ const scenarios = {
     assert.equal(after.channels.length, 1);
     assert.equal(after.posts.find((item) => item.id === question.id).channelId, null);
     assert.equal((await request(`${channels}/${announcements.id}`, { method: 'DELETE', token: bob.token })).status, 403);
+
+    // La liste n’envoie qu’un aperçu ; la page du groupe, ses derniers messages.
+    const listed = (await expectStatus(200, '/v1/groups', { token: bob.token })).groups.find((item) => item.id === group.id);
+    assert.deepEqual([listed.posts.length, listed.postCount, listed.detailed], [3, 4, false]);
+    assert.deepEqual([after.posts.length, after.postCount, after.detailed], [4, 4, true]);
+    assert.equal((await request('/v1/groups/00000000-0000-4000-8000-000000000000')).status, 404);
   },
 
   async 'réactions emoji : ajout, retrait, plusieurs membres'() {

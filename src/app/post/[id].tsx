@@ -17,7 +17,7 @@ export default function PostScreen() {
   const { id, groupId } = useLocalSearchParams<{ id: string; groupId: string }>();
   const { user } = useSession();
   const now = useNowOnce();
-  const { groups, isLoading, error: loadError, reload, addComment, toggleLike, deletePost, blockUser } = useCommunities();
+  const { groups, isLoading, error: loadError, reload, addComment, toggleLike, deletePost, blockUser } = useCommunities(groupId);
   const [comment, setComment] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);

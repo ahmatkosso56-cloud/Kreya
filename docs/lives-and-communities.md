@@ -31,6 +31,8 @@ Un créateur programme un live depuis « Mes lives » ou depuis l’onglet Agend
 
 La page d’une communauté a quatre onglets : Discussions, Agenda, Classement, Membres.
 
+**Chargement** : `GET /v1/groups` envoie un aperçu de chaque communauté (3 messages, épinglés d’abord, et `postCount`) ; `GET /v1/groups/:id` envoie un groupe avec ses 200 derniers messages (`detailed: true`). L’app garde le groupe détaillé quand la liste se recharge, et le rafraîchissement automatique ne recharge que le groupe ouvert.
+
 Sans compte, on peut parcourir l’annuaire des communautés et lire une communauté publique (discussions, classement, membres) ; l’agenda, les groupes privés et toute écriture demandent un compte. « Rejoindre » ouvre la connexion puis ramène à la page.
 
 ### Salons, réactions et rôles (inspirés de Discord)

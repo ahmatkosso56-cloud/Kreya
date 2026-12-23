@@ -7,12 +7,16 @@ import type { CommunityChannel, CommunityComment, CommunityGroup, CommunityLeade
 
 type GroupRow = { id: string; owner_id: string; name: string; description: string; visibility: GroupVisibility; accent: string; created_at: string | Date };
 type MemberRow = { group_id: string; user_id: string; role: 'owner' | 'moderator' | 'member' };
-type PostRow = { id: string; group_id: string; author_id: string; author_name: string; content: string; pinned: boolean; channel_id: string | null; edited_at: string | Date | null; created_at: string | Date };
+type PostRow = { id: string; group_id: string; author_id: string; author_name: string; content: string; pinned: boolean; channel_id: string | null; edited_at: string | Date | null; created_at: string | Date; total: number | string };
 type ChannelRow = { id: string; group_id: string; name: string; emoji: string; staff_only: boolean };
 type ReactionRow = { post_id: string; user_id: string; emoji: ReactionEmoji };
 type CommentRow = { id: string; post_id: string; author_id: string; author_name: string; content: string; created_at: string | Date };
 type RequestRow = { group_id: string; user_id: string; user_name: string; created_at: string | Date };
 type LikeRow = { post_id: string; user_id: string };
+
+/** Une page de communauté reçoit ses 200 derniers messages ; l’annuaire, un aperçu de 3. */
+const POSTS_PER_GROUP = 200;
+const PREVIEW_POSTS = 3;
 
 const accents: Record<GroupVisibility, string> = { public: '#164C3A', private: '#3976C4', premium: '#8C4B84' };
 
@@ -23,13 +27,14 @@ function groupReactions(rows: ReactionRow[]): PostReaction[] {
   return [...byEmoji].map(([emoji, userIds]) => ({ emoji, userIds }));
 }
 
-async function hydrateGroups(rows: GroupRow[], userId: string | null): Promise<CommunityGroup[]> {
+/** `postLimit` : nombre de messages envoyés par groupe (les épinglés d’abord, puis les plus récents). */
+async function hydrateGroups(rows: GroupRow[], userId: string | null, postLimit = POSTS_PER_GROUP): Promise<CommunityGroup[]> {
   if (!rows.length) return [];
   const ids = rows.map((row) => row.id);
   const members = await database().query('SELECT group_id, user_id, role FROM community_members WHERE group_id = ANY($1::uuid[])', [ids]) as MemberRow[];
   const readableIds = rows.filter((row) => row.visibility === 'public' || row.owner_id === userId || members.some((member) => member.group_id === row.id && member.user_id === userId)).map((row) => row.id);
   const posts = readableIds.length
-    ? await database().query(`SELECT p.id, p.group_id, p.author_id, u.name AS author_name, p.content, p.pinned, p.channel_id, p.edited_at, p.created_at FROM community_posts p JOIN users u ON u.id = p.author_id WHERE p.group_id = ANY($1::uuid[]) AND ${notRestricted('community_post', 'p.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $2 AND b.blocked_id = p.author_id) ORDER BY p.pinned DESC, p.created_at DESC`, [readableIds, userId]) as PostRow[]
+    ? await database().query(`SELECT * FROM (SELECT p.id, p.group_id, p.author_id, u.name AS author_name, p.content, p.pinned, p.channel_id, p.edited_at, p.created_at, row_number() OVER (PARTITION BY p.group_id ORDER BY p.pinned DESC, p.created_at DESC) AS position, COUNT(*) OVER (PARTITION BY p.group_id) AS total FROM community_posts p JOIN users u ON u.id = p.author_id WHERE p.group_id = ANY($1::uuid[]) AND ${notRestricted('community_post', 'p.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $2 AND b.blocked_id = p.author_id)) ranked WHERE position <= $3 ORDER BY pinned DESC, created_at DESC`, [readableIds, userId, postLimit]) as PostRow[]
     : [];
   const postIds = posts.map((post) => post.id);
   const comments = postIds.length
@@ -66,6 +71,8 @@ async function hydrateGroups(rows: GroupRow[], userId: string | null): Promise<C
     visibility: row.visibility,
     accent: row.accent,
     memberIds: members.filter((member) => member.group_id === row.id).map((member) => member.user_id),
+    postCount: Number(posts.find((post) => post.group_id === row.id)?.total ?? 0),
+    detailed: postLimit > PREVIEW_POSTS,
     myRole: row.owner_id === userId ? 'owner' : members.find((member) => member.group_id === row.id && member.user_id === userId)?.role ?? null,
     channels: channels.filter((channel) => channel.group_id === row.id).map((channel): CommunityChannel => ({ id: channel.id, name: channel.name, emoji: channel.emoji, staffOnly: channel.staff_only })),
     posts: posts.filter((post) => post.group_id === row.id).map((post): CommunityPost => ({
@@ -94,7 +101,15 @@ async function hydrateGroups(rows: GroupRow[], userId: string | null): Promise<C
 /** Liste des groupes ; sans compte (`userId` nul), seuls les messages des groupes publics sont envoyés. */
 export async function listGroups(userId: string | null) {
   const rows = await database().query(`SELECT id, owner_id, name, description, visibility, accent, created_at FROM community_groups g WHERE status = 'active' AND ${notRestricted('community_group', 'g.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $1 AND b.blocked_id = g.owner_id) ORDER BY created_at DESC`, [userId]) as GroupRow[];
-  return hydrateGroups(rows, userId);
+  return hydrateGroups(rows, userId, PREVIEW_POSTS);
+}
+
+/** Une communauté avec ses derniers messages, pour sa page. */
+export async function getGroup(groupId: string, userId: string | null) {
+  if (!/^[0-9a-f-]{36}$/i.test(groupId)) throw new ApiError(404, 'GROUP_NOT_FOUND', 'Groupe introuvable.');
+  const rows = await database().query(`SELECT id, owner_id, name, description, visibility, accent, created_at FROM community_groups g WHERE id = $2 AND status = 'active' AND ${notRestricted('community_group', 'g.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $1 AND b.blocked_id = g.owner_id)`, [userId, groupId]) as GroupRow[];
+  if (!rows[0]) throw new ApiError(404, 'GROUP_NOT_FOUND', 'Groupe introuvable.');
+  return (await hydrateGroups(rows, userId))[0];
 }
 
 export async function createGroup(userId: string, value: unknown) {

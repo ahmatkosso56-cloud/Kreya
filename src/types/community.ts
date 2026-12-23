@@ -55,6 +55,10 @@ export type CommunityGroup = {
   channels?: CommunityChannel[];
   /** Mon rôle dans le groupe, ou null si je n’en suis pas membre. */
   myRole?: MemberRole | null;
+  /** Nombre total de messages ; `posts` peut n’en contenir qu’un aperçu. */
+  postCount?: number;
+  /** Vrai si `posts` contient les derniers messages, et pas seulement un aperçu. */
+  detailed?: boolean;
   createdAt: string;
 };
 

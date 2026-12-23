@@ -11,13 +11,27 @@ import { safetyApi } from '@/utils/safety-api';
 const INITIAL_GROUPS: CommunityGroup[] = communityApi.enabled ? [] : demoGroups;
 const accents: Record<GroupVisibility, string> = { public: '#164C3A', private: '#3976C4', premium: '#8C4B84' };
 
-export function useCommunities() {
+/**
+ * Communautés de l’utilisateur (ou du visiteur). La liste n’apporte qu’un aperçu des messages ;
+ * avec `focusGroupId`, ce groupe est aussi chargé en entier, et l’aperçu ne l’écrase pas.
+ */
+export function useCommunities(focusGroupId?: string) {
   const { user } = useSession();
   const key = `kreya.groups.${user?.id ?? 'guest'}`;
   const [groups, setGroups] = useStoredState(key, INITIAL_GROUPS);
   // Les visiteurs lisent aussi les communautés ; écrire demande un compte.
   const remoteEnabled = communityApi.enabled && Boolean(user);
-  const { isLoading, error, reload } = useRemoteLoad(communityApi.enabled ? key : null, () => communityApi.list(), setGroups);
+  const list = useRemoteLoad(communityApi.enabled ? key : null, () => communityApi.list(), (loaded: CommunityGroup[]) => setGroups((current) => loaded.map((group) => {
+    const known = current.find((item) => item.id === group.id);
+    return known?.detailed ? { ...group, posts: known.posts, detailed: true } : group;
+  })));
+  const detail = useRemoteLoad(communityApi.enabled && focusGroupId ? `${key}.detail.${focusGroupId}` : null, () => communityApi.get(focusGroupId!), (group: CommunityGroup) => setGroups((current) => current.some((item) => item.id === group.id)
+    ? current.map((item) => item.id === group.id ? group : item)
+    : [group, ...current]));
+  const isLoading = list.isLoading || detail.isLoading;
+  const error = detail.error ?? list.error;
+  const reload = list.reload;
+  const reloadGroup = detail.reload;
 
   const patchGroup = (groupId: string, update: (group: CommunityGroup) => CommunityGroup) =>
     setGroups((current) => current.map((group) => group.id === groupId ? update(group) : group));
@@ -50,7 +64,7 @@ export function useCommunities() {
       ? { ...group, joinRequested: true }
       : { ...group, joinRequested: false, memberIds: [...new Set([...group.memberIds, user.id])] });
     // Les publications d’un groupe rejoint ne sont envoyées qu’à ses membres.
-    if (status === 'joined' && remoteEnabled) reload();
+    if (status === 'joined' && remoteEnabled) { reload(); if (groupId === focusGroupId) reloadGroup(); }
   }
 
   async function leaveGroup(groupId: string) {
@@ -171,5 +185,5 @@ export function useCommunities() {
     })));
   }
 
-  return { groups, isLoading, error, reload, createGroup, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, addComment, setPinned, createChannel, deleteChannel, editPost, deletePost, removeGroup, blockUser };
+  return { groups, isLoading, error, reload, reloadGroup, createGroup, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, addComment, setPinned, createChannel, deleteChannel, editPost, deletePost, removeGroup, blockUser };
 }

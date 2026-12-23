@@ -35,7 +35,7 @@ export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useSession();
   const now = useNowOnce();
-  const { groups, isLoading, error: loadError, reload, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, setPinned, createChannel, deleteChannel, editPost, deletePost } = useCommunities();
+  const { groups, isLoading, error: loadError, reload, reloadGroup, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, setPinned, createChannel, deleteChannel, editPost, deletePost } = useCommunities(id);
   const [tab, setTab] = useState<Tab>('feed');
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,9 +82,9 @@ export default function GroupScreen() {
   // Le fil se met à jour tout seul tant que la page est ouverte et l’application au premier plan.
   useEffect(() => {
     if (!canRead) return;
-    const timer = setInterval(() => { if (AppState.currentState === 'active') reload(); }, 20_000);
+    const timer = setInterval(() => { if (AppState.currentState === 'active') reloadGroup(); }, 20_000);
     return () => clearInterval(timer);
-  }, [canRead, reload]);
+  }, [canRead, reloadGroup]);
 
   if (!group && isLoading) return <LoadingView />;
   if (!group) return <StateMessage icon="#" title="Groupe introuvable" message={loadError ?? 'Il a peut-être été supprimé.'} actionLabel="Réessayer" onAction={reload} />;
@@ -122,7 +122,7 @@ export default function GroupScreen() {
     await communityApi.removeMember(current.id, member.userId, ban);
     setMembers((list) => list?.filter((item) => item.userId !== member.userId) ?? null);
     if (ban) setBans((list) => [{ userId: member.userId, name: member.name, bannedAt: new Date().toISOString() }, ...(list ?? [])]);
-    reload();
+    reloadGroup();
   }
   async function liftBan(ban: CommunityBan) {
     await communityApi.unban(current.id, ban.userId);

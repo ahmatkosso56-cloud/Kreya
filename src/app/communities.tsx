@@ -22,7 +22,7 @@ export default function CommunitiesScreen() {
   const isMine = (group: CommunityGroup) => !!user && (group.memberIds.includes(user.id) || group.ownerId === user.id);
   const joined = matches.filter(isMine);
   // Les groupes les plus vivants d’abord : c’est ce que l’on veut rejoindre.
-  const discover = matches.filter((group) => !isMine(group)).sort((a, b) => b.posts.length + b.memberIds.length - (a.posts.length + a.memberIds.length));
+  const discover = matches.filter((group) => !isMine(group)).sort((a, b) => (b.postCount ?? b.posts.length) + b.memberIds.length - ((a.postCount ?? a.posts.length) + a.memberIds.length));
   const canCreate = user?.role === 'creator';
 
   return (
@@ -76,6 +76,7 @@ function GroupCard({ group }: { group: CommunityGroup }) {
   const voices = [...new Set(group.posts.map((post) => post.authorName))];
   const latest = group.posts.reduce<CommunityGroup['posts'][number] | undefined>((best, post) => (!best || post.createdAt > best.createdAt ? post : best), undefined);
   const members = group.memberIds.length;
+  const posts = group.postCount ?? group.posts.length;
   return (
     <Link href={{ pathname: '/group/[id]', params: { id: group.id } } as unknown as Href} asChild>
       <Pressable accessibilityRole="button" style={{ flexGrow: 1, flexBasis: 280, borderRadius: 24, borderCurve: 'continuous', backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, boxShadow: softShadow, overflow: 'hidden' }}>
@@ -96,7 +97,7 @@ function GroupCard({ group }: { group: CommunityGroup }) {
           {latest ? <Text numberOfLines={1} style={{ color: palette.ink, fontSize: 13 }}><Text style={{ fontWeight: '800' }}>{latest.authorName} : </Text>{latest.content}</Text> : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             {voices.length ? <AvatarStack names={voices} size={24} /> : null}
-            <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>{members} membre{members === 1 ? '' : 's'} · {group.posts.length} discussion{group.posts.length === 1 ? '' : 's'}</Text>
+            <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>{members} membre{members === 1 ? '' : 's'} · {posts} discussion{posts === 1 ? '' : 's'}</Text>
           </View>
         </View>
       </Pressable>

@@ -4,7 +4,7 @@
 
 Un créateur programme un live depuis « Mes lives » ou depuis l’onglet Agenda d’une de ses communautés.
 
-- **Accès** : gratuit ou payant ; ouvert à tous ou réservé aux membres d’une de ses communautés ; nombre de places facultatif.
+- **Accès** : gratuit par défaut ; « faire payer la place » est une option ; ouvert à tous ou réservé aux membres d’une de ses communautés ; nombre de places facultatif.
 - **Salle** : par défaut, une salle Jitsi Meet est créée (`https://meet.jit.si/Kreya-<identifiant aléatoire>`). Le créateur peut aussi coller un lien `https` (Zoom, Google Meet…). meet.jit.si peut demander à l’animateur de se connecter (Google, GitHub…) pour ouvrir la salle : il doit la tester avant.
 - **Lien** : il n’est donné qu’aux inscrits, 15 minutes avant le début (60 pour l’animateur), et jusqu’à 30 minutes après la fin prévue.
 - **Paiement** : un live payant passe par le même paiement que les produits (`itemType: 'live'`). La part du créateur devient retirable 3 jours après la fin du live, pas 7 jours après l’achat. Les codes promo ne s’appliquent pas aux lives.
@@ -29,13 +29,30 @@ Un créateur programme un live depuis « Mes lives » ou depuis l’onglet Agend
 
 ## Communautés
 
-La page d’une communauté a quatre onglets : Discussions, Agenda, Classement, À propos.
+La page d’une communauté a quatre onglets : Discussions, Agenda, Classement, Membres.
+
+### Salons, réactions et rôles (inspirés de Discord)
+
+- **Salons** : « général » existe toujours (un message sans `channel_id` y appartient). Le propriétaire et les modérateurs créent jusqu’à 10 autres salons, avec une icône ; le nom passe en minuscules avec des tirets. Un salon « annonces » (`staffOnly`) n’accepte que les messages de l’équipe. Supprimer un salon renvoie ses messages dans « général ».
+- **Réactions** : 👍 😂 🔥 👏 🙏 🎉, une fois chacune par membre ; un second clic la retire. Elles ne rapportent pas de points (le « J’aime » si).
+- **Rôles** : propriétaire, modérateur, membre. Le propriétaire nomme ou retire les modérateurs. Les modérateurs épinglent, suppriment des messages, gèrent les salons et retirent des membres (pas d’autres modérateurs). Seul le propriétaire accepte les demandes d’adhésion. Un membre retiré d’un groupe public peut le rejoindre à nouveau : il n’y a pas encore de bannissement.
+
+| Route | Rôle |
+| --- | --- |
+| `POST /v1/groups/:id/channels` | Créer un salon `{ name, emoji?, staffOnly? }` |
+| `DELETE /v1/groups/:id/channels/:channelId` | Supprimer un salon |
+| `POST /v1/groups/:id/posts` | Publier `{ content, channelId? }` |
+| `POST /v1/groups/:id/posts/:postId/reactions` | Ajouter ou retirer `{ emoji }` |
+| `GET /v1/groups/:id/members` | Membres, rôle, points et niveau |
+| `PATCH` / `DELETE /v1/groups/:id/members/:userId` | `{ role: 'moderator' \| 'member' }` / retirer du groupe |
+
+### Points et classement
 
 - **Points** : publication 2 points, commentaire 1 point, « J’aime » reçu d’un autre membre 1 point. Les points se recalculent à chaque affichage ; rien n’est stocké.
 - **Niveaux** : 9 paliers, de Nouveau (0 point) à Icône (33 015 points), définis dans `src/constants/community-levels.ts`.
-- **Classement** : 7 jours, 30 jours ou depuis le début ; visible des membres seulement. `GET /v1/groups/:id/leaderboard?period=7d|30d|all`.
-- **Épingler** : le propriétaire épingle jusqu’à 3 publications (`PATCH /v1/groups/:id/posts/:postId` avec `{ pinned }`).
+- **Classement** : 7 jours, 30 jours ou depuis le début ; visible de tous dans un groupe public, des membres seulement dans un groupe privé. `GET /v1/groups/:id/leaderboard?period=7d|30d|all`.
+- **Épingler** : le propriétaire et les modérateurs épinglent jusqu’à 3 publications (`PATCH /v1/groups/:id/posts/:postId` avec `{ pinned }`).
 
 ## Tests
 
-`node tests/run.mjs lives-community` rejoue les cinq scénarios sur la base en mémoire.
+`node tests/run.mjs lives-community` et `node tests/run.mjs community-discord` rejouent ces scénarios sur la base en mémoire.

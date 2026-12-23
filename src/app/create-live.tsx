@@ -125,10 +125,19 @@ function LiveForm({ existing, presetCommunityId }: { existing: CreatorLive | nul
       </Field>
 
       <Field label="Accès">
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Chip label="Gratuit" selected={!isPaid} onPress={() => setIsPaid(false)} />
-          <Chip label="Payant"  selected={isPaid} onPress={() => setIsPaid(true)} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 16, backgroundColor: palette.greenSoft }}>
+          <Text style={{ fontSize: 18 }}>🎁</Text>
+          <Text style={{ flex: 1, color: palette.green, fontWeight: '800', lineHeight: 20 }}>{isPaid ? 'Place payante : les participants réservent en ligne.' : 'Ce live est gratuit pour les participants.'}</Text>
         </View>
+        <Pressable accessibilityRole="switch" accessibilityState={{ checked: isPaid }} onPress={() => setIsPaid(!isPaid)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 }}>
+          <View style={{ width: 46, height: 28, borderRadius: 14, padding: 3, backgroundColor: isPaid ? palette.coral : palette.line, alignItems: isPaid ? 'flex-end' : 'flex-start' }}>
+            <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: palette.white }} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: palette.ink, fontWeight: '800' }}>Option : faire payer la place</Text>
+            <Text style={{ color: palette.muted, fontSize: 12 }}>Pour une masterclass ou un atelier premium.</Text>
+          </View>
+        </Pressable>
         {isPaid ? <TextInput accessibilityLabel="Prix de la place en FCFA" value={price} onChangeText={(value) => setPrice(value.replace(/\D/g, ''))} keyboardType="numeric" placeholder="Prix de la place, ex. 5000" placeholderTextColor="#8A958F" style={input} /> : null}
         {isPaid ? <Text style={{ color: palette.muted, fontSize: 12, lineHeight: 17 }}>Kreya garde 12 %. Ta part est disponible 3 jours après la fin du live.</Text> : null}
       </Field>

@@ -1,0 +1,119 @@
+// Communautés façon Discord : salons, réactions emoji, membres et rôles.
+// Exécuté par tests/run.mjs sur la base locale en mémoire.
+import assert from 'node:assert/strict';
+
+const api = process.env.KREYA_TEST_API_URL;
+if (!process.env.DATABASE_URL?.includes('kreya-local.test')) throw new Error('Ce scénario ne s’exécute que sur la base locale : lance « npm run test:api ».');
+const PASSWORD = 'Kreya-test-2026';
+let counter = 0;
+
+async function request(path, { token, method = 'GET', body } = {}) {
+  const response = await fetch(`${api}${path}`, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: response.status, data: await response.json().catch(() => null) };
+}
+async function expectStatus(status, path, options) {
+  const result = await request(path, options);
+  assert.equal(result.status, status, `${options?.method ?? 'GET'} ${path} → ${result.status} ${JSON.stringify(result.data)}`);
+  return result.data;
+}
+async function register(role, name) {
+  counter += 1;
+  const session = await expectStatus(201, '/v1/auth/register', { method: 'POST', body: { name: `Test ${name} ${counter}`, email: `discord-${name}-${Date.now()}-${counter}@example.com`, password: PASSWORD, role } });
+  return { id: session.user.id, name: `Test ${name} ${counter}`, token: session.accessToken };
+}
+
+async function setup() {
+  const owner = await register('creator', 'proprio');
+  const alice = await register('client', 'alice');
+  const bob = await register('client', 'bob');
+  const { group } = await expectStatus(201, '/v1/groups', { method: 'POST', token: owner.token, body: { name: 'Serveur des créatrices', description: 'Un groupe public pour les tests.', visibility: 'public' } });
+  for (const user of [alice, bob]) await expectStatus(200, `/v1/groups/${group.id}/join`, { method: 'POST', token: user.token });
+  const view = async (user) => (await expectStatus(200, '/v1/groups', { token: user.token })).groups.find((item) => item.id === group.id);
+  return { owner, alice, bob, group, view };
+}
+
+const scenarios = {
+  async 'salons : création, annonces réservées à l’équipe, suppression'() {
+    const { owner, alice, bob, group, view } = await setup();
+    const channels = `/v1/groups/${group.id}/channels`;
+    assert.equal((await request(channels, { method: 'POST', token: alice.token, body: { name: 'pub' } })).status, 403, 'un membre ne crée pas de salon');
+    const { channel: announcements } = await expectStatus(201, channels, { method: 'POST', token: owner.token, body: { name: 'Annonces', emoji: '📣', staffOnly: true } });
+    assert.equal(announcements.name, 'annonces', 'nom en minuscules');
+    const { channel: questions } = await expectStatus(201, channels, { method: 'POST', token: owner.token, body: { name: 'Questions du jour', emoji: '❓' } });
+    assert.equal(questions.name, 'questions-du-jour');
+    assert.equal((await request(channels, { method: 'POST', token: owner.token, body: { name: 'ANNONCES' } })).data.code, 'CHANNEL_EXISTS');
+    assert.equal((await request(channels, { method: 'POST', token: owner.token, body: { name: 'général' } })).data.code, 'CHANNEL_EXISTS');
+    assert.equal((await request(channels, { method: 'POST', token: owner.token, body: { name: 'x' } })).data.code, 'INVALID_CHANNEL_NAME');
+
+    const posts = `/v1/groups/${group.id}/posts`;
+    assert.equal((await request(posts, { method: 'POST', token: alice.token, body: { content: 'Je peux annoncer ?', channelId: announcements.id } })).data.code, 'STAFF_ONLY_CHANNEL');
+    await expectStatus(201, posts, { method: 'POST', token: owner.token, body: { content: 'Live vendredi à 19 h !', channelId: announcements.id } });
+    const { post: question } = await expectStatus(201, posts, { method: 'POST', token: alice.token, body: { content: 'Comment fixer mon prix ?', channelId: questions.id } });
+    assert.equal(question.channelId, questions.id);
+    const { post: general } = await expectStatus(201, posts, { method: 'POST', token: bob.token, body: { content: 'Bonjour tout le monde' } });
+    assert.equal(general.channelId, null, 'sans salon : général');
+    const fake = '00000000-0000-4000-8000-000000000000';
+    assert.equal((await request(posts, { method: 'POST', token: bob.token, body: { content: 'Ailleurs', channelId: fake } })).data.code, 'CHANNEL_NOT_FOUND');
+
+    const seen = await view(bob);
+    assert.deepEqual(seen.channels.map((item) => [item.name, item.emoji, item.staffOnly]), [['annonces', '📣', true], ['questions-du-jour', '❓', false]]);
+    assert.equal(seen.myRole, 'member');
+    assert.equal((await view(owner)).myRole, 'owner');
+
+    // Un modérateur gère les salons ; supprimer un salon renvoie ses messages dans « général ».
+    await expectStatus(200, `/v1/groups/${group.id}/members/${alice.id}`, { method: 'PATCH', token: owner.token, body: { role: 'moderator' } });
+    assert.equal((await view(alice)).myRole, 'moderator');
+    await expectStatus(201, posts, { method: 'POST', token: alice.token, body: { content: 'Règles mises à jour.', channelId: announcements.id } });
+    await expectStatus(200, `${channels}/${questions.id}`, { method: 'DELETE', token: alice.token });
+    const after = await view(bob);
+    assert.equal(after.channels.length, 1);
+    assert.equal(after.posts.find((item) => item.id === question.id).channelId, null);
+    assert.equal((await request(`${channels}/${announcements.id}`, { method: 'DELETE', token: bob.token })).status, 403);
+  },
+
+  async 'réactions emoji : ajout, retrait, plusieurs membres'() {
+    const { owner, alice, bob, group, view } = await setup();
+    const { post } = await expectStatus(201, `/v1/groups/${group.id}/posts`, { method: 'POST', token: owner.token, body: { content: 'Qui vient au live ?' } });
+    const react = (user, emoji) => request(`/v1/groups/${group.id}/posts/${post.id}/reactions`, { method: 'POST', token: user.token, body: { emoji } });
+    assert.deepEqual((await react(alice, '🔥')).data.reactions, [{ emoji: '🔥', userIds: [alice.id] }]);
+    await react(bob, '🔥');
+    const { data } = await react(bob, '🎉');
+    assert.deepEqual(data.reactions, [{ emoji: '🔥', userIds: [alice.id, bob.id] }, { emoji: '🎉', userIds: [bob.id] }]);
+    assert.deepEqual((await react(alice, '🔥')).data.reactions, [{ emoji: '🔥', userIds: [bob.id] }, { emoji: '🎉', userIds: [bob.id] }], 'deuxième clic : retirée');
+    assert.equal((await react(alice, '💩')).data.code, 'INVALID_REACTION');
+    const outsider = await register('client', 'dehors');
+    assert.equal((await react(outsider, '👍')).status, 403, 'il faut être membre');
+    assert.equal((await view(bob)).posts.find((item) => item.id === post.id).reactions.length, 2);
+  },
+
+  async 'membres : liste par rôle, modérateurs, exclusion'() {
+    const { owner, alice, bob, group, view } = await setup();
+    const carol = await register('client', 'carol');
+    await expectStatus(200, `/v1/groups/${group.id}/join`, { method: 'POST', token: carol.token });
+    await expectStatus(201, `/v1/groups/${group.id}/posts`, { method: 'POST', token: bob.token, body: { content: 'Ma première vente !' } });
+    const members = `/v1/groups/${group.id}/members`;
+    assert.equal((await request(`${members}/${alice.id}`, { method: 'PATCH', token: bob.token, body: { role: 'moderator' } })).data.code, 'OWNER_REQUIRED');
+    await expectStatus(200, `${members}/${alice.id}`, { method: 'PATCH', token: owner.token, body: { role: 'moderator' } });
+    assert.equal((await request(`${members}/${owner.id}`, { method: 'PATCH', token: owner.token, body: { role: 'member' } })).data.code, 'OWNER_ROLE_LOCKED');
+
+    const { members: list } = await expectStatus(200, members, { token: carol.token });
+    assert.deepEqual(list.map((item) => [item.name, item.role]), [[owner.name, 'owner'], [alice.name, 'moderator'], [bob.name, 'member'], [carol.name, 'member']], 'rôle, puis points');
+    assert.equal(list[2].totalPoints, 2);
+
+    // Un modérateur retire un membre, pas un autre modérateur ni le propriétaire.
+    await expectStatus(200, `${members}/${carol.id}`, { method: 'DELETE', token: alice.token });
+    assert.equal((await view(carol)).memberIds.includes(carol.id), false);
+    assert.equal((await request(`${members}/${owner.id}`, { method: 'DELETE', token: alice.token })).data.code, 'OWNER_PROTECTED');
+    await expectStatus(200, `${members}/${alice.id}`, { method: 'PATCH', token: owner.token, body: { role: 'member' } });
+    assert.equal((await request(`${members}/${bob.id}`, { method: 'DELETE', token: alice.token })).status, 403, 'redevenue membre, elle ne modère plus');
+    await expectStatus(200, `${members}/${alice.id}`, { method: 'DELETE', token: owner.token });
+    assert.equal((await request(members, { token: alice.token })).status, 200, 'groupe public : la liste reste visible');
+  },
+};
+
+let failed = 0;
+for (const [name, run] of Object.entries(scenarios)) {
+  try { await run(); console.log(`  ✔ ${name}`); }
+  catch (error) { failed += 1; console.error(`  ✖ ${name}\n`, error); }
+}
+if (failed) process.exit(1);

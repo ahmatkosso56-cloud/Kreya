@@ -2,7 +2,7 @@ import { demoGroups } from '@/data/demo-groups';
 import { useRemoteLoad } from '@/hooks/use-remote-load';
 import { useStoredState } from '@/hooks/use-stored-state';
 import { useSession } from '@/providers/session-provider';
-import type { CommunityGroup, CommunityPost, GroupVisibility } from '@/types/community';
+import type { CommunityChannel, CommunityGroup, CommunityPost, GroupVisibility, ReactionEmoji } from '@/types/community';
 import { communityApi } from '@/utils/community-api';
 import { liveApi } from '@/utils/live-api';
 import { safetyApi } from '@/utils/safety-api';
@@ -67,9 +67,9 @@ export function useCommunities() {
     }));
   }
 
-  async function addPost(groupId: string, content: string) {
+  async function addPost(groupId: string, content: string, channelId: string | null = null) {
     if (!user) return;
-    const post: CommunityPost = remoteEnabled ? await communityApi.addPost(groupId, content) : {
+    const post: CommunityPost = remoteEnabled ? await communityApi.addPost(groupId, content, channelId) : {
       id: `post-${Date.now()}`,
       authorId: user.id,
       authorName: user.name,
@@ -78,6 +78,8 @@ export function useCommunities() {
       likedBy: [],
       comments: [],
       pinned: false,
+      channelId,
+      reactions: [],
     };
     patchGroup(groupId, (group) => ({ ...group, posts: [...group.posts.filter((item) => item.pinned), post, ...group.posts.filter((item) => !item.pinned)] }));
   }
@@ -110,6 +112,39 @@ export function useCommunities() {
     });
   }
 
+  /** Ajoute ou retire ma réaction emoji sur un message. */
+  async function toggleReaction(groupId: string, postId: string, emoji: ReactionEmoji) {
+    if (!user) return;
+    if (remoteEnabled) {
+      const reactions = await communityApi.react(groupId, postId, emoji);
+      patchPost(groupId, postId, (post) => ({ ...post, reactions }));
+      return;
+    }
+    patchPost(groupId, postId, (post) => {
+      const current = post.reactions ?? [];
+      const existing = current.find((item) => item.emoji === emoji);
+      const userIds = existing?.userIds.includes(user.id) ? existing.userIds.filter((id) => id !== user.id) : [...(existing?.userIds ?? []), user.id];
+      const reactions = existing ? current.map((item) => item.emoji === emoji ? { emoji, userIds } : item) : [...current, { emoji, userIds }];
+      return { ...post, reactions: reactions.filter((item) => item.userIds.length) };
+    });
+  }
+
+  async function createChannel(groupId: string, input: { name: string; emoji: string; staffOnly: boolean }) {
+    const channel: CommunityChannel = remoteEnabled ? await communityApi.createChannel(groupId, input) : { id: `channel-${Date.now()}`, ...input, name: input.name.trim().toLocaleLowerCase('fr').replace(/\s+/g, '-') };
+    patchGroup(groupId, (group) => ({ ...group, channels: [...(group.channels ?? []), channel] }));
+    return channel;
+  }
+
+  /** Supprime un salon : ses messages repassent dans « général ». */
+  async function deleteChannel(groupId: string, channelId: string) {
+    if (remoteEnabled) await communityApi.deleteChannel(groupId, channelId);
+    patchGroup(groupId, (group) => ({
+      ...group,
+      channels: (group.channels ?? []).filter((channel) => channel.id !== channelId),
+      posts: group.posts.map((post) => post.channelId === channelId ? { ...post, channelId: null } : post),
+    }));
+  }
+
   async function deletePost(groupId: string, postId: string) {
     if (remoteEnabled) await communityApi.deletePost(groupId, postId);
     patchGroup(groupId, (group) => ({ ...group, posts: group.posts.filter((post) => post.id !== postId) }));
@@ -129,5 +164,5 @@ export function useCommunities() {
     })));
   }
 
-  return { groups, isLoading, error, reload, createGroup, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, addComment, setPinned, deletePost, removeGroup, blockUser };
+  return { groups, isLoading, error, reload, createGroup, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, addComment, setPinned, createChannel, deleteChannel, deletePost, removeGroup, blockUser };
 }

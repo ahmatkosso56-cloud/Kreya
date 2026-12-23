@@ -1,4 +1,16 @@
 export type GroupVisibility = 'public' | 'private' | 'premium';
+export type MemberRole = 'owner' | 'moderator' | 'member';
+
+/** Emojis de réaction proposés sous un message. */
+export const reactionEmojis = ['👍', '😂', '🔥', '👏', '🙏', '🎉'] as const;
+export type ReactionEmoji = (typeof reactionEmojis)[number];
+export type PostReaction = { emoji: ReactionEmoji; userIds: string[] };
+
+/** Un salon de discussion. `id: null` désigne « général », qui existe toujours. */
+export type CommunityChannel = { id: string | null; name: string; emoji: string; staffOnly: boolean };
+export const generalChannel: CommunityChannel = { id: null, name: 'général', emoji: '#', staffOnly: false };
+
+export type CommunityMember = { userId: string; name: string; role: MemberRole; joinedAt: string; level: number; totalPoints: number };
 
 export type CommunityComment = {
   id: string;
@@ -17,6 +29,9 @@ export type CommunityPost = {
   likedBy: string[];
   comments: CommunityComment[];
   pinned: boolean;
+  /** Salon du message ; absent ou null : « général ». */
+  channelId?: string | null;
+  reactions?: PostReaction[];
 };
 
 export type CommunityGroup = {
@@ -32,6 +47,10 @@ export type CommunityGroup = {
   /** Demandes à traiter, visibles uniquement par le propriétaire. */
   joinRequests: { userId: string; name: string; createdAt: string }[];
   posts: CommunityPost[];
+  /** Salons créés en plus de « général », dans l’ordre. */
+  channels?: CommunityChannel[];
+  /** Mon rôle dans le groupe, ou null si je n’en suis pas membre. */
+  myRole?: MemberRole | null;
   createdAt: string;
 };
 

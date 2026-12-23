@@ -65,6 +65,14 @@ export async function seedDemo(api, databaseUrl) {
   await call(`/v1/groups/${openGroup.id}/posts/${postIds[2]}/like`, host);
   await call(`/v1/groups/${group.id}/posts/${postIds[4]}/like`, creator);
   await call(`/v1/groups/${openGroup.id}/posts/${postIds[0]}`, { ...host, method: 'PATCH', body: { pinned: true } });
+  // Salons, réactions et un modérateur, comme sur un serveur Discord.
+  await call(`/v1/groups/${openGroup.id}/members/${aicha.user.id}`, { ...host, method: 'PATCH', body: { role: 'moderator' } });
+  const { channel: news } = await call(`/v1/groups/${openGroup.id}/channels`, { ...host, body: { name: 'annonces', emoji: '📣', staffOnly: true } });
+  const { channel: wins } = await call(`/v1/groups/${openGroup.id}/channels`, { ...host, body: { name: 'victoires', emoji: '🏆' } });
+  await call(`/v1/groups/${openGroup.id}/posts`, { ...host, body: { content: 'Live ce soir : on filme nos produits ensemble. Inscrivez-vous depuis l’onglet Agenda !', channelId: news.id } });
+  const { post: win } = await call(`/v1/groups/${openGroup.id}/posts`, { ...buyer, body: { content: 'Trois commandes cette semaine grâce à mes nouvelles photos 🎉', channelId: wins.id } });
+  for (const [who, emoji] of [[host, '🎉'], [creator, '🎉'], [creator, '🔥']]) await call(`/v1/groups/${openGroup.id}/posts/${win.id}/reactions`, { ...who, body: { emoji } });
+  await call(`/v1/groups/${openGroup.id}/posts/${postIds[2]}/reactions`, { ...buyer, body: { emoji: '👍' } });
 
   // Trois lives : un qui a commencé, un réservé à la communauté, un payant.
   const inHours = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString();

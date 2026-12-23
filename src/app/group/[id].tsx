@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { GroupAgenda } from '@/components/community/group-agenda';
 import { GroupFeed } from '@/components/community/group-feed';
 import { GroupLeaderboard } from '@/components/community/group-leaderboard';
+import { GroupMembers } from '@/components/community/group-members';
 import { ShareButton } from '@/components/share-button';
 import { LoadingView, StateMessage } from '@/components/state-message';
 import { AvatarStack } from '@/components/ui/avatar';
@@ -15,7 +16,8 @@ import { useCommunities } from '@/hooks/use-communities';
 import { useNowOnce } from '@/hooks/use-now';
 import { useRemoteLoad } from '@/hooks/use-remote-load';
 import { useSession } from '@/providers/session-provider';
-import type { CommunityLeaderboard, CommunityPost } from '@/types/community';
+import type { CommunityChannel, CommunityLeaderboard, CommunityMember, CommunityPost, MemberRole } from '@/types/community';
+import { communityApi } from '@/utils/community-api';
 import { confirmAction } from '@/utils/confirm';
 import { liveApi } from '@/utils/live-api';
 
@@ -24,18 +26,20 @@ const tabs: { value: Tab; label: string }[] = [
   { value: 'feed', label: 'Discussions' },
   { value: 'agenda', label: 'Agenda' },
   { value: 'leaderboard', label: 'Classement' },
-  { value: 'about', label: 'À propos' },
+  { value: 'about', label: 'Membres' },
 ];
 
 export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useSession();
   const now = useNowOnce();
-  const { groups, isLoading, error: loadError, reload, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, setPinned } = useCommunities();
+  const { groups, isLoading, error: loadError, reload, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, toggleReaction, setPinned, createChannel, deleteChannel } = useCommunities();
   const [tab, setTab] = useState<Tab>('feed');
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [levels, setLevels] = useState<Map<string, number>>(new Map());
+  const [channel, setChannel] = useState<string | null>(null);
+  const [members, setMembers] = useState<CommunityMember[] | null>(null);
   const group = groups.find((item) => item.id === id);
   const isOwner = !!group && group.ownerId === user?.id;
   const isMember = !!user && !!group && group.memberIds.includes(user.id);
@@ -43,6 +47,11 @@ export default function GroupScreen() {
   const postCount = group?.posts.length ?? 0;
   // Niveaux des auteurs, affichés sur leurs avatars dans le fil.
   useRemoteLoad(liveApi.enabled && canRead && id ? `group-levels.${id}.${postCount}` : null, () => liveApi.leaderboard(id, 'all'), (board: CommunityLeaderboard) => setLevels(new Map(board.entries.map((entry) => [entry.userId, entry.level]))));
+  const memberCount = group?.memberIds.length ?? 0;
+  const membersLoad = useRemoteLoad(communityApi.enabled && canRead && id ? `group-members.${id}.${memberCount}` : null, () => communityApi.members(id), setMembers);
+  const myRole: MemberRole | null = isOwner ? 'owner' : isMember ? group?.myRole ?? 'member' : null;
+  const canModerate = myRole === 'owner' || myRole === 'moderator';
+  const roles = new Map((members ?? []).map((member) => [member.userId, member.role]));
 
   if (!group && isLoading) return <LoadingView />;
   if (!group) return <StateMessage icon="#" title="Groupe introuvable" message={loadError ?? 'Il a peut-être été supprimé.'} actionLabel="Réessayer" onAction={reload} />;
@@ -60,6 +69,25 @@ export default function GroupScreen() {
 
   const like = (postId: string) => void run(() => toggleLike(current.id, postId));
   const pin = (post: CommunityPost) => void run(() => setPinned(current.id, post.id, !post.pinned));
+  const react = (postId: string, emoji: Parameters<typeof toggleReaction>[2]) => void run(() => toggleReaction(current.id, postId, emoji));
+  const removeChannel = (item: CommunityChannel) => confirmAction({
+    title: `Supprimer ${item.emoji} ${item.name} ?`,
+    message: 'Ses messages repassent dans « général ».',
+    confirmLabel: 'Supprimer',
+    onConfirm: () => void run(async () => { await deleteChannel(current.id, item.id!); setChannel(null); }),
+  });
+  async function addChannel(input: { name: string; emoji: string; staffOnly: boolean }) {
+    const created = await createChannel(current.id, input);
+    setChannel(created.id);
+  }
+  async function changeRole(member: CommunityMember, role: 'moderator' | 'member') {
+    await communityApi.setRole(current.id, member.userId, role);
+    setMembers((list) => list?.map((item) => item.userId === member.userId ? { ...item, role } : item).sort((a, b) => ['owner', 'moderator', 'member'].indexOf(a.role) - ['owner', 'moderator', 'member'].indexOf(b.role)) ?? null);
+  }
+  async function removeFromGroup(member: CommunityMember) {
+    await communityApi.removeMember(current.id, member.userId);
+    setMembers((list) => list?.filter((item) => item.userId !== member.userId) ?? null);
+  }
 
   function joinArea() {
     if (isMember || isOwner) return null;
@@ -122,7 +150,7 @@ export default function GroupScreen() {
         ))}
       </View>
 
-      {activeTab === 'feed' ? <GroupFeed group={current} userId={user?.id} userName={user?.name} canPost={isMember || isOwner} canModerate={isOwner} levels={levels} now={now} onPublish={(content) => addPost(current.id, content).catch((caught) => { setError(caught instanceof Error ? caught.message : 'Publication impossible.'); throw caught; })} onLike={like} onPin={pin} /> : null}
+      {activeTab === 'feed' ? <GroupFeed group={current} userId={user?.id} userName={user?.name} canPost={isMember || isOwner} canModerate={canModerate} levels={levels} roles={roles} now={now} channel={channel} onChannel={setChannel} onCreateChannel={addChannel} onDeleteChannel={removeChannel} onPublish={(content, channelId) => addPost(current.id, content, channelId).catch((caught) => { setError(caught instanceof Error ? caught.message : 'Publication impossible.'); throw caught; })} onLike={like} onReact={react} onPin={pin} /> : null}
       {activeTab === 'agenda' ? <GroupAgenda groupId={current.id} isOwner={isOwner} /> : null}
       {activeTab === 'leaderboard' ? <GroupLeaderboard groupId={current.id} userId={user?.id} /> : null}
       {activeTab === 'about' ? (
@@ -139,6 +167,7 @@ export default function GroupScreen() {
             <Text selectable style={{ color: palette.muted, fontSize: 15, lineHeight: 23 }}>{current.description}</Text>
             <Text selectable style={{ color: palette.muted }}>Créée le {new Date(current.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</Text>
           </View>
+          {canRead ? <GroupMembers members={members} userId={user?.id} myRole={myRole} isLoading={membersLoad.isLoading} error={membersLoad.error} onRetry={membersLoad.reload} onSetRole={changeRole} onRemove={removeFromGroup} /> : null}
           <View style={{ padding: 18, gap: 8, borderRadius: 22, backgroundColor: palette.sand }}>
             <Text style={{ color: palette.ink, fontWeight: '900' }}>Ici, chacun progresse</Text>
             <Text selectable style={{ color: palette.muted, lineHeight: 21 }}>Chaque publication, commentaire et encouragement rapporte des points. Les niveaux montrent qui fait vivre la communauté.</Text>

@@ -33,6 +33,7 @@ const scenarios = [
   'tests/promo-account.mjs',
   'tests/courses-insights.mjs',
   'tests/lives-community.mjs',
+  'tests/community-discord.mjs',
 ].filter((file) => !filter || file.includes(filter));
 
 // Ces valeurs passent avant celles de .env.local : aucun secret réel n’est utilisé.

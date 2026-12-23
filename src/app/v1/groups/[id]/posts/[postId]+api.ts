@@ -1,8 +1,19 @@
-import { deletePost } from '@/server/community-service';
-import { errorResponse, noContent, options, requireUser } from '@/server/http';
+import { deletePost, setPostPinned } from '@/server/community-service';
+import { ApiError, errorResponse, json, noContent, options, requireUser } from '@/server/http';
 
 export function OPTIONS(request: Request) { return options(request); }
 export async function DELETE(request: Request, { id, postId }: { id: string; postId: string }) {
   try { await deletePost(id, postId, (await requireUser(request)).id); return noContent(request); }
   catch (error) { return errorResponse(request, error); }
+}
+
+/** `{ pinned }` : épingle ou détache la publication. */
+export async function PATCH(request: Request, { id, postId }: { id: string; postId: string }) {
+  try {
+    const user = await requireUser(request);
+    const body = await request.json().catch(() => null) as { pinned?: unknown } | null;
+    if (typeof body?.pinned !== 'boolean') throw new ApiError(400, 'INVALID_PIN', 'Indique si la publication est épinglée.');
+    await setPostPinned(id, postId, user.id, body.pinned);
+    return json(request, { success: true });
+  } catch (error) { return errorResponse(request, error); }
 }

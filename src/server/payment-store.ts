@@ -1,5 +1,6 @@
 import { database } from '@/server/database';
 import { sendCreatorSaleEmail, sendPurchaseConfirmationEmail } from '@/server/email-service';
+import { liveEndsAt } from '@/server/live-service';
 import { notifyUser } from '@/server/notification-service';
 import { calculateFundsAvailableAt, refundSettlementQuery } from '@/server/settlement-service';
 import type { BuyerPayment, PaymentStatus, PaymentTransaction, PurchasableType } from '@/types/payment';
@@ -243,7 +244,8 @@ export const paymentStore = {
     if (!existing.creatorId || !existing.orderId) return existing;
 
     const sql = database();
-    const availableAt = calculateFundsAvailableAt(existing.itemType, new Date());
+    // Un live est payé au créateur quelques jours après sa fin, pas après l’achat.
+    const availableAt = calculateFundsAvailableAt(existing.itemType, new Date(), existing.itemType === 'live' ? await liveEndsAt(existing.itemId) : null);
     const [transition] = await sql.transaction([
       sql.query(
         `UPDATE payments SET status = 'succeeded', paid_at = COALESCE(paid_at, now()), updated_at = now()
@@ -292,6 +294,14 @@ export const paymentStore = {
           `SELECT 1`,
           [],
         ),
+      existing.itemType === 'live'
+        ? sql.query(
+          `INSERT INTO live_registrations (live_id, user_id, payment_id)
+           VALUES ($1::uuid, $2, $3)
+           ON CONFLICT (live_id, user_id) DO UPDATE SET payment_id = EXCLUDED.payment_id`,
+          [existing.itemId, existing.buyerId, existing.id],
+        )
+        : sql.query(`SELECT 1`, []),
       sql.query(
         `INSERT INTO platform_commissions (
           order_id, payment_id, creator_id, buyer_id, content_type, content_id,
@@ -374,6 +384,9 @@ export const paymentStore = {
         : sql.query(`SELECT 1`, []),
       existing.itemType === 'course'
         ? sql.query(`DELETE FROM course_enrollments WHERE user_id = $1 AND course_id = $2::uuid AND payment_id = $3`, [existing.buyerId, existing.itemId, existing.id])
+        : sql.query(`SELECT 1`, []),
+      existing.itemType === 'live'
+        ? sql.query(`DELETE FROM live_registrations WHERE live_id = $1::uuid AND user_id = $2 AND payment_id = $3`, [existing.itemId, existing.buyerId, existing.id])
         : sql.query(`SELECT 1`, []),
       // Une formation remboursée ne donne plus droit à son certificat.
       existing.itemType === 'course'

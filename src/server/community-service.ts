@@ -2,7 +2,8 @@ import { database } from '@/server/database';
 import { ApiError } from '@/server/http';
 import { notRestricted } from '@/server/moderation';
 import { notifyUser } from '@/server/notification-service';
-import type { CommunityComment, CommunityGroup, CommunityPost, GroupVisibility } from '@/types/community';
+import { communityLevels, levelFor } from '@/constants/community-levels';
+import type { CommunityComment, CommunityGroup, CommunityLeaderboard, CommunityPost, GroupVisibility, LeaderboardEntry } from '@/types/community';
 
 type GroupRow = { id: string; owner_id: string; name: string; description: string; visibility: GroupVisibility; accent: string; created_at: string | Date };
 type MemberRow = { group_id: string; user_id: string; role: 'owner' | 'moderator' | 'member' };
@@ -199,7 +200,63 @@ export async function deletePost(groupId: string, postId: string, userId: string
   await database()`DELETE FROM community_posts WHERE id = ${postId}`;
 }
 
+/** Épingle une publication en haut du fil (3 au maximum). Réservé au propriétaire et aux modérateurs. */
+export async function setPostPinned(groupId: string, postId: string, userId: string, pinned: boolean) {
+  const role = await requireMember(groupId, userId);
+  if (role !== 'owner' && role !== 'moderator') throw new ApiError(403, 'MODERATOR_REQUIRED', 'Seul l’animateur peut épingler une publication.');
+  if (pinned) {
+    const count = await database().query('SELECT COUNT(*)::int AS count FROM community_posts WHERE group_id = $1 AND pinned AND id <> $2', [groupId, postId]) as { count: number }[];
+    if (Number(count[0]?.count) >= 3) throw new ApiError(409, 'TOO_MANY_PINNED', 'Trois publications au maximum peuvent être épinglées.');
+  }
+  const rows = await database().query('UPDATE community_posts SET pinned = $1, updated_at = now() WHERE id = $2 AND group_id = $3 RETURNING id', [pinned, postId, groupId]);
+  if (!rows.length) throw new ApiError(404, 'POST_NOT_FOUND', 'Publication introuvable.');
+}
+
 export async function archiveGroup(groupId: string, userId: string) {
   const rows = await database().query("UPDATE community_groups SET status = 'archived', updated_at = now() WHERE id = $1 AND owner_id = $2 AND status = 'active' RETURNING id", [groupId, userId]);
   if (!rows.length) throw new ApiError(403, 'OWNER_REQUIRED', 'Seul le propriétaire peut supprimer ce groupe.');
+}
+
+const LEADERBOARD_SIZE = 20;
+const periodDays: Record<CommunityLeaderboard['period'], number | null> = { '7d': 7, '30d': 30, all: null };
+
+/** Classement des membres : publications (2 points), commentaires (1), « j’aime » reçus d’un autre membre (1). */
+export async function getLeaderboard(groupId: string, userId: string, period: CommunityLeaderboard['period']): Promise<CommunityLeaderboard> {
+  if (!/^[0-9a-f-]{36}$/i.test(groupId)) throw new ApiError(404, 'GROUP_NOT_FOUND', 'Groupe introuvable.');
+  const groups = await database().query(
+    `SELECT g.id FROM community_groups g WHERE g.id = $1 AND g.status = 'active' AND ${notRestricted('community_group', 'g.id')}
+       AND (g.visibility = 'public' OR g.owner_id = $2 OR EXISTS (SELECT 1 FROM community_members m WHERE m.group_id = g.id AND m.user_id = $2))`,
+    [groupId, userId],
+  );
+  if (!groups.length) throw new ApiError(403, 'MEMBERS_ONLY', 'Le classement est réservé aux membres.');
+  const days = periodDays[period];
+  const since = days === null ? new Date(0) : new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const rows = await database().query(
+    `WITH activity AS (
+       SELECT p.author_id AS user_id, 2 AS points, p.created_at FROM community_posts p WHERE p.group_id = $1
+       UNION ALL
+       SELECT c.author_id, 1, c.created_at FROM community_comments c JOIN community_posts p ON p.id = c.post_id WHERE p.group_id = $1
+       UNION ALL
+       SELECT p.author_id, 1, l.created_at FROM community_post_likes l JOIN community_posts p ON p.id = l.post_id WHERE p.group_id = $1 AND l.user_id <> p.author_id
+     )
+     SELECT a.user_id, u.name,
+       COALESCE(SUM(a.points) FILTER (WHERE a.created_at >= $2), 0)::int AS points,
+       SUM(a.points)::int AS total_points
+     FROM activity a
+     JOIN users u ON u.id = a.user_id AND u.status = 'active'
+     JOIN community_groups g ON g.id = $1
+     WHERE a.user_id = g.owner_id OR EXISTS (SELECT 1 FROM community_members m WHERE m.group_id = $1 AND m.user_id = a.user_id)
+     GROUP BY a.user_id, u.name`,
+    [groupId, since.toISOString()],
+  ) as { user_id: string; name: string; points: number; total_points: number }[];
+  const ranked = rows
+    .filter((row) => Number(row.points) > 0)
+    .sort((a, b) => Number(b.points) - Number(a.points) || Number(b.total_points) - Number(a.total_points) || a.name.localeCompare(b.name, 'fr'))
+    .map((row, index): LeaderboardEntry => ({ userId: row.user_id, name: row.name, points: Number(row.points), totalPoints: Number(row.total_points), level: levelFor(Number(row.total_points)).level, rank: index + 1 }));
+  const mine = ranked.find((entry) => entry.userId === userId);
+  const myRow = rows.find((row) => row.user_id === userId);
+  const me = mine ?? (myRow
+    ? { userId, name: myRow.name, points: 0, totalPoints: Number(myRow.total_points), level: levelFor(Number(myRow.total_points)).level, rank: 0 }
+    : null);
+  return { period, entries: ranked.slice(0, LEADERBOARD_SIZE), me, levels: communityLevels };
 }

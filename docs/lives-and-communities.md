@@ -1,0 +1,41 @@
+# Lives et communautés
+
+## Lives
+
+Un créateur programme un live depuis « Mes lives » ou depuis l’onglet Agenda d’une de ses communautés.
+
+- **Accès** : gratuit ou payant ; ouvert à tous ou réservé aux membres d’une de ses communautés ; nombre de places facultatif.
+- **Salle** : par défaut, une salle Jitsi Meet est créée (`https://meet.jit.si/Kreya-<identifiant aléatoire>`). Le créateur peut aussi coller un lien `https` (Zoom, Google Meet…). meet.jit.si peut demander à l’animateur de se connecter (Google, GitHub…) pour ouvrir la salle : il doit la tester avant.
+- **Lien** : il n’est donné qu’aux inscrits, 15 minutes avant le début (60 pour l’animateur), et jusqu’à 30 minutes après la fin prévue.
+- **Paiement** : un live payant passe par le même paiement que les produits (`itemType: 'live'`). La part du créateur devient retirable 3 jours après la fin du live, pas 7 jours après l’achat. Les codes promo ne s’appliquent pas aux lives.
+- **Notifications** : annonce aux membres de la communauté, confirmation d’inscription, rappel moins d’une heure avant, changement d’horaire, annulation, replay disponible.
+- **Replay** : après le début, le créateur peut ajouter un lien de replay ; les inscrits sont prévenus.
+- **Annulation** : un live payant annulé n’est pas remboursé automatiquement. L’admin rembourse chaque paiement depuis « Paiements » (ce qui retire aussi la place), et renvoie l’argent chez le prestataire.
+
+### Rappels
+
+`POST /v1/cron/live-reminders`, avec `Authorization: Bearer <CRON_SECRET>`, à appeler toutes les 15 minutes. Chaque live reçoit un seul rappel.
+
+### Routes
+
+| Route | Rôle |
+| --- | --- |
+| `GET /v1/lives` | Agenda public ; `?scope=registered` pour mes inscriptions (connexion requise) |
+| `GET /v1/lives/:id` | Détail d’un live ; le lien de la salle n’apparaît que pour les inscrits, à l’heure |
+| `POST` / `DELETE /v1/lives/:id/registration` | S’inscrire à un live gratuit / libérer sa place |
+| `GET` / `POST /v1/creator/lives` | Lives du créateur / programmer un live |
+| `GET` / `PUT` / `PATCH /v1/creator/lives/:id` | Détail avec inscrits / modifier / `{ action: 'cancel' }` ou `{ action: 'replay', replayUrl }` |
+| `GET /v1/groups/:id/lives` | Agenda d’une communauté |
+
+## Communautés
+
+La page d’une communauté a quatre onglets : Discussions, Agenda, Classement, À propos.
+
+- **Points** : publication 2 points, commentaire 1 point, « J’aime » reçu d’un autre membre 1 point. Les points se recalculent à chaque affichage ; rien n’est stocké.
+- **Niveaux** : 9 paliers, de Nouveau (0 point) à Icône (33 015 points), définis dans `src/constants/community-levels.ts`.
+- **Classement** : 7 jours, 30 jours ou depuis le début ; visible des membres seulement. `GET /v1/groups/:id/leaderboard?period=7d|30d|all`.
+- **Épingler** : le propriétaire épingle jusqu’à 3 publications (`PATCH /v1/groups/:id/posts/:postId` avec `{ pinned }`).
+
+## Tests
+
+`node tests/run.mjs lives-community` rejoue les cinq scénarios sur la base en mémoire.

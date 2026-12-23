@@ -19,12 +19,13 @@ npm run web
 npm run dev:local
 ```
 
-Lance l’app et l’API sur une base PostgreSQL en mémoire, avec des données de démonstration. Rien n’est conservé après l’arrêt. Les clés sont fictives : la vraie base n’est pas touchée, mais l’envoi de fichiers ne marche pas. Mot de passe des trois comptes : `Kreya-demo-2026`.
+Lance l’app et l’API sur une base PostgreSQL en mémoire, avec des données de démonstration. Rien n’est conservé après l’arrêt. Les clés sont fictives : la vraie base n’est pas touchée, mais l’envoi de fichiers ne marche pas. Mot de passe des comptes : `Kreya-demo-2026`.
 
 | Compte | Rôle |
 | --- | --- |
 | `mariam@kreya.test` | Apprenante |
 | `aicha@kreya.test` | Créatrice |
+| `fatou@kreya.test` | Seconde créatrice (communauté publique, live en cours) |
 | `admin@kreya.test` | Admin |
 
 Ne jamais commiter `.env.local`.
@@ -42,7 +43,7 @@ npm run test:api        # tous les scénarios API, sur une base en mémoire
 npm run wallet:release  # rend retirables les ventes de plus de 7 jours
 ```
 
-Les ventes deviennent aussi retirables quand le créateur ouvre son wallet. En production, planifier un appel quotidien à `POST /v1/cron/release-funds` avec l’en-tête `Authorization: Bearer <CRON_SECRET>`.
+Les ventes deviennent aussi retirables quand le créateur ouvre son wallet. En production, planifier un appel quotidien à `POST /v1/cron/release-funds` avec l’en-tête `Authorization: Bearer <CRON_SECRET>`, et un appel toutes les 15 minutes à `POST /v1/cron/live-reminders` (rappel une heure avant chaque live), avec le même en-tête.
 
 ## Documents techniques
 
@@ -51,6 +52,7 @@ Les ventes deviennent aussi retirables quand le créateur ouvre son wallet. En p
 - `docs/email-architecture.md`
 - `docs/ai-assistant.md`
 - `docs/courses-and-creator-tools.md`
+- `docs/lives-and-communities.md`
 
 ## Variables importantes
 

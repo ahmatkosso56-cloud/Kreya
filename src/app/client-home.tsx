@@ -2,16 +2,22 @@ import { Link, router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { LiveTile } from '@/components/live-card';
 import { ProductCard } from '@/components/product-card';
 import { SectionHeading } from '@/components/section-heading';
+import { Avatar } from '@/components/ui/avatar';
 import { palette } from '@/constants/kreya-theme';
 import { formatPrice } from '@/data/mock-products';
 import { productCategories } from '@/data/product-categories';
 import { useCatalogSearch } from '@/hooks/use-catalog-search';
 import { useLibrary } from '@/hooks/use-library';
 import { useNotifications } from '@/hooks/use-notifications';
+import { useNowOnce } from '@/hooks/use-now';
+import { useRemoteLoad } from '@/hooks/use-remote-load';
 import { useSession } from '@/providers/session-provider';
+import type { LiveEvent } from '@/types/live';
 import { catalogHref, toProductCard } from '@/utils/catalog-card';
+import { liveApi } from '@/utils/live-api';
 
 const categoryIcons: Record<string, string> = { business: '↗', ia: '◈', informatique: '⌘', design: '✦', marketing: '◎', langues: 'Aa', productivite: '✓', finance: '₣', 'developpement-personnel': '☺', entrepreneuriat: '▲' };
 const categoryColors = [palette.greenSoft, palette.blueSoft, '#F2E5F0', palette.peach];
@@ -22,6 +28,10 @@ export default function ClientHomeScreen() {
   const { productIds, library } = useLibrary();
   const resourceCount = library ? library.products.length + library.courses.length : productIds.length;
   const { unreadCount } = useNotifications();
+  const now = useNowOnce();
+  const [upcoming, setUpcoming] = useState<LiveEvent[]>([]);
+  useRemoteLoad(liveApi.enabled ? `home.lives.${user?.id}` : null, () => liveApi.list('upcoming'), setUpcoming);
+  const registered = upcoming.filter((live) => live.isRegistered);
 
   const { items: popular, isLoading, error, retry } = useCatalogSearch(popularFilters);
   const [spaceError, setSpaceError] = useState<string | null>(null);
@@ -47,26 +57,19 @@ export default function ClientHomeScreen() {
       contentInsetAdjustmentBehavior="automatic"
       style={{ flex: 1, backgroundColor: palette.canvas }}
       contentContainerStyle={{ paddingBottom: 36, gap: 28 }}>
-      <View style={{ paddingHorizontal: 20, gap: 20 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text selectable style={{ color: palette.muted, fontSize: 14 }}>
-              Bonjour {user?.name} 👋🏾
-            </Text>
-            <Text selectable style={{ color: palette.ink, fontSize: 28, fontWeight: '800' }}>
-              Qu’est-ce qu’on apprend ?
-            </Text>
-          </View>
+      <View style={{ paddingHorizontal: 20, gap: 18 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <Link href={'/profile' as Href} asChild>
+            <Pressable accessibilityRole="button" accessibilityLabel="Mon profil" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Avatar name={user?.name ?? 'Moi'} size={48} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text selectable style={{ color: palette.muted, fontSize: 14 }}>Bonjour {user?.name?.split(' ')[0]} 👋🏾</Text>
+                <Text selectable style={{ color: palette.ink, fontSize: 24, lineHeight: 29, fontWeight: '900' }}>Qu’est-ce qu’on apprend ?</Text>
+              </View>
+            </Pressable>
+          </Link>
           <Link href={'/notifications' as Href} asChild>
-            <Pressable
-              style={{
-                width: 46,
-                height: 46,
-                borderRadius: 23,
-                backgroundColor: palette.yellow,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={unreadCount ? `Notifications, ${unreadCount} non lues` : 'Notifications'} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ fontSize: 18, fontWeight: '900', color: palette.ink }}>◷</Text>
               {unreadCount > 0 ? (
                 <View style={{ position: 'absolute', right: -2, top: -3, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.coral }}>
@@ -77,65 +80,26 @@ export default function ClientHomeScreen() {
           </Link>
         </View>
 
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Link href={'/library' as Href} asChild>
-            <Pressable
-              style={{ flex: 1, padding: 14, borderRadius: 18, backgroundColor: palette.blueSoft, gap: 4 }}>
-              <Text selectable style={{ color: palette.blue, fontSize: 12, fontWeight: '800' }}>
-                MA BIBLIOTHÈQUE
-              </Text>
-              <Text selectable style={{ color: palette.ink, fontSize: 18, fontWeight: '900' }}>
-                {resourceCount} contenu{resourceCount === 1 ? '' : 's'}
-              </Text>
-            </Pressable>
-          </Link>
-          <Link href={'/profile' as Href} asChild>
-            <Pressable style={{ width: 96, padding: 14, borderRadius: 18, backgroundColor: palette.sand, gap: 4 }}>
-              <Text style={{ fontSize: 20 }}>☺</Text>
-              <Text selectable style={{ color: palette.ink, fontSize: 12, fontWeight: '800' }}>
-                Profil
-              </Text>
-            </Pressable>
-          </Link>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          {[
+            { href: '/library', label: 'Bibliothèque', detail: `${resourceCount} contenu${resourceCount === 1 ? '' : 's'}`, icon: '▤', background: palette.blueSoft, accent: palette.blue },
+            { href: '/my-courses', label: 'Mes formations', detail: 'Reprendre', icon: '▶', background: palette.greenSoft, accent: palette.green },
+            { href: '/communities', label: 'Communautés', detail: 'Échanger', icon: '#', background: palette.peach, accent: palette.coral },
+            { href: '/lives', label: 'Lives', detail: registered.length ? `${registered.length} inscription${registered.length === 1 ? '' : 's'}` : 'Agenda', icon: '●', background: palette.liveSoft, accent: palette.live },
+          ].map((tile) => (
+            <Link key={tile.href} href={tile.href as Href} asChild>
+              <Pressable accessibilityRole="button" style={{ flexGrow: 1, flexBasis: 150, padding: 14, gap: 10, borderRadius: 20, borderCurve: 'continuous', backgroundColor: tile.background }}>
+                <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: palette.white, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ color: tile.accent, fontSize: 16, fontWeight: '900' }}>{tile.icon}</Text>
+                </View>
+                <View style={{ gap: 1 }}>
+                  <Text style={{ color: palette.ink, fontSize: 15, fontWeight: '900' }}>{tile.label}</Text>
+                  <Text style={{ color: tile.accent, fontSize: 12, fontWeight: '800' }}>{tile.detail}</Text>
+                </View>
+              </Pressable>
+            </Link>
+          ))}
         </View>
-
-        <Link href={'/my-courses' as Href} asChild>
-          <Pressable
-            style={{
-              padding: 16,
-              borderRadius: 18,
-              backgroundColor: palette.greenSoft,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-            }}>
-            <View style={{ gap: 3 }}>
-              <Text selectable style={{ color: palette.green, fontSize: 12, fontWeight: '900' }}>MES FORMATIONS</Text>
-              <Text selectable style={{ color: palette.ink, fontSize: 16, fontWeight: '900' }}>Continuer mon apprentissage</Text>
-            </View>
-            <Text style={{ color: palette.green, fontSize: 22 }}>▶</Text>
-          </Pressable>
-        </Link>
-
-        <Link href={'/communities' as Href} asChild>
-          <Pressable
-            style={{
-              padding: 16,
-              borderRadius: 18,
-              backgroundColor: palette.peach,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-            }}>
-            <View style={{ gap: 3 }}>
-              <Text selectable style={{ color: palette.coral, fontSize: 12, fontWeight: '900' }}>COMMUNAUTÉS</Text>
-              <Text selectable style={{ color: palette.ink, fontSize: 16, fontWeight: '900' }}>Échanger et progresser ensemble</Text>
-            </View>
-            <Text style={{ color: palette.coral, fontSize: 23 }}>#</Text>
-          </Pressable>
-        </Link>
 
         <Link href="/marketplace" asChild>
           <Pressable
@@ -172,6 +136,17 @@ export default function ClientHomeScreen() {
           </Link>
         ) : null}
       </View>
+
+      {upcoming.length ? (
+        <View style={{ gap: 14 }}>
+          <View style={{ paddingHorizontal: 20 }}>
+            <SectionHeading title="Prochains lives" action="Agenda" href={"/lives" as Href} />
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}>
+            {upcoming.slice(0, 6).map((live) => <LiveTile key={live.id} live={live} now={now} />)}
+          </ScrollView>
+        </View>
+      ) : null}
 
       <View style={{ gap: 14 }}>
         <View style={{ paddingHorizontal: 20 }}>

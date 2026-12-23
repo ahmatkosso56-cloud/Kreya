@@ -1,4 +1,4 @@
-import { Platform, Share } from 'react-native';
+import { downloadTextFile } from '@/utils/download';
 
 /** Point-virgule : c’est le séparateur qu’Excel attend en français. */
 const SEPARATOR = ';';
@@ -15,18 +15,7 @@ export function toCsv(header: string[], rows: (string | number)[][]) {
 }
 
 /** Web : télécharge le fichier. Téléphone : ouvre le partage avec le contenu du tableau. */
-export async function exportCsv(fileName: string, csv: string) {
-  if (Platform.OS === 'web') {
-    // Le BOM permet à Excel de lire correctement les accents.
-    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return;
-  }
-  await Share.share({ title: fileName, message: csv });
+export function exportCsv(fileName: string, csv: string) {
+  // Le BOM permet à Excel de lire correctement les accents.
+  return downloadTextFile(fileName, csv, 'text/csv', true);
 }

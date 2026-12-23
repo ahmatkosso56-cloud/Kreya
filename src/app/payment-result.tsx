@@ -71,9 +71,12 @@ export default function PaymentResultScreen() {
   const { status } = payment;
   const succeeded = status === 'succeeded';
   const waiting = isOpen(status);
-  const isCourse = payment.itemType === 'course';
+  const successAction: Record<string, { label: string; href: Href }> = {
+    course: { label: 'Ouvrir ma formation', href: { pathname: '/course/[id]', params: { id: payment.itemId } } as Href },
+    live: { label: 'Voir mon live', href: { pathname: '/live/[id]', params: { id: payment.itemId } } as unknown as Href },
+  };
   const action: { label: string; href: Href } = succeeded
-    ? isCourse ? { label: 'Ouvrir ma formation', href: { pathname: '/course/[id]', params: { id: payment.itemId } } as Href } : { label: 'Ouvrir ma bibliothèque', href: '/library' }
+    ? successAction[payment.itemType] ?? { label: 'Ouvrir ma bibliothèque', href: '/library' }
     : waiting ? { label: 'Voir mes paiements', href: '/transactions' }
       : { label: 'Relancer l’achat', href: { pathname: '/checkout/[productId]', params: { productId: payment.itemId, itemType: payment.itemType } } as Href };
 
@@ -90,7 +93,7 @@ export default function PaymentResultScreen() {
         {waiting && payment.checkoutUrl ? <Pressable accessibilityRole="link" onPress={() => { if (process.env.EXPO_OS === 'web') globalThis.location.assign(payment.checkoutUrl!); else void WebBrowser.openBrowserAsync(payment.checkoutUrl!); }} style={{ padding: 10 }}><Text style={{ color: palette.blue, fontWeight: '900' }}>Reprendre le paiement</Text></Pressable> : null}
       </View>
       <View style={{ padding: 18, borderRadius: 23, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, gap: 12 }}>
-        <ReceiptRow label={isCourse ? 'Formation' : 'Produit'} value={payment.itemTitle} />
+        <ReceiptRow label={({ course: 'Formation', live: 'Live' } as Record<string, string>)[payment.itemType] ?? 'Produit'} value={payment.itemTitle} />
         <ReceiptRow label="Vendu par" value={payment.creatorName} />
         <ReceiptRow label="Montant" value={formatMoney(payment.amount, payment.currency)} />
         <ReceiptRow label="Moyen" value={payment.methodLabel} />

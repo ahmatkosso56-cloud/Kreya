@@ -161,7 +161,8 @@ export async function sendPurchaseConfirmationEmail(input: {
   orderReference?: string;
   money: Money;
 }) {
-  const libraryUrl = `${appBaseUrl()}/${input.itemType === 'course' ? 'my-courses' : 'library'}`;
+  const paths: Record<string, string> = { course: 'my-courses', live: 'my-lives' };
+  const libraryUrl = `${appBaseUrl()}/${paths[input.itemType] ?? 'library'}`;
   await safeSend({
     to: input.buyer.email,
     subject: `Ton achat Kreya est confirmé`,

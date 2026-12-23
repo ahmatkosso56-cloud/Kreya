@@ -60,3 +60,9 @@ export async function requireUser(request: Request) {
   if (!rows[0]) throw new ApiError(401, 'SESSION_REVOKED', 'Session expirée. Reconnecte-toi.');
   return { ...claims, role: rows[0].role };
 }
+
+/** Pages publiques : l’utilisateur connecté s’il envoie une session valide, sinon `null`. */
+export async function optionalUser(request: Request) {
+  if (!request.headers.get('Authorization')) return null;
+  try { return await requireUser(request); } catch { return null; }
+}

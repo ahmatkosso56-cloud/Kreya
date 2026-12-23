@@ -2,7 +2,7 @@
 import { neon } from '@neondatabase/serverless';
 
 export const DEMO_PASSWORD = 'Kreya-demo-2026';
-export const DEMO_ACCOUNTS = { Apprenante: 'mariam@kreya.test', Créatrice: 'aicha@kreya.test', Admin: 'admin@kreya.test' };
+export const DEMO_ACCOUNTS = { Apprenante: 'mariam@kreya.test', Créatrice: 'aicha@kreya.test', 'Seconde créatrice': 'fatou@kreya.test', Admin: 'admin@kreya.test' };
 
 export async function seedDemo(api, databaseUrl) {
   if (!databaseUrl.includes('kreya-local.test')) throw new Error('Le jeu de démonstration est réservé à la base locale.');
@@ -43,6 +43,41 @@ export async function seedDemo(api, databaseUrl) {
 
   const { group } = await call('/v1/groups', { ...creator, body: { name: 'Les vendeuses du net', description: 'On partage nos ventes et nos questions chaque semaine.', visibility: 'private' } });
   await call(`/v1/groups/${group.id}/join`, buyer);
+  await call(`/v1/groups/${group.id}/requests`, { ...creator, body: { userId: mariam.user.id, action: 'approve' } });
+
+  // Une seconde créatrice et une communauté publique, pour que le fil et le classement vivent.
+  const fatou = await register('Fatou Ndiaye', 'fatou@kreya.test', 'creator');
+  const host = { token: fatou.accessToken };
+  const { group: openGroup } = await call('/v1/groups', { ...host, body: { name: 'Créatrices de contenu', description: 'Idées de vidéos, retours sur nos posts et défis de la semaine.', visibility: 'public' } });
+  await call(`/v1/groups/${openGroup.id}/join`, buyer);
+  await call(`/v1/groups/${openGroup.id}/join`, creator);
+  const posts = [
+    [host, openGroup.id, 'Bienvenue à toutes ! Présentez-vous en une phrase : ce que vous créez et ce que vous voulez apprendre ici.'],
+    [buyer, openGroup.id, 'Mariam, de Dakar. Je lance une petite boutique de bijoux et je veux apprendre à filmer mes produits.'],
+    [creator, openGroup.id, 'Astuce du jour : filmez près d’une fenêtre, la lumière naturelle fait tout le travail.'],
+    [creator, group.id, 'Cette semaine : partagez votre meilleure vente et ce qui a déclenché l’achat.'],
+    [buyer, group.id, 'Première commande grâce au message d’accueil de la leçon 2. Merci !'],
+  ];
+  const postIds = [];
+  for (const [who, groupId, content] of posts) postIds.push((await call(`/v1/groups/${groupId}/posts`, { ...who, body: { content } })).post.id);
+  await call(`/v1/groups/${openGroup.id}/posts/${postIds[1]}/comments`, { ...host, body: { content: 'Bienvenue Mariam ! On fait un live là-dessus bientôt.' } });
+  await call(`/v1/groups/${openGroup.id}/posts/${postIds[2]}/like`, buyer);
+  await call(`/v1/groups/${openGroup.id}/posts/${postIds[2]}/like`, host);
+  await call(`/v1/groups/${group.id}/posts/${postIds[4]}/like`, creator);
+  await call(`/v1/groups/${openGroup.id}/posts/${postIds[0]}`, { ...host, method: 'PATCH', body: { pinned: true } });
+
+  // Trois lives : un qui a commencé, un réservé à la communauté, un payant.
+  const inHours = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString();
+  const lives = [
+    [host, { title: 'Filmer ses produits avec un téléphone', description: 'Lumière, cadrage et montage rapide : on filme ensemble, en direct.', startsAt: inHours(1), durationMinutes: 60, price: 0, meeting: 'kreya', publish: true }],
+    [creator, { title: 'Questions-réponses : vos premières ventes', description: 'Venez avec vos messages WhatsApp, on les améliore ensemble.', startsAt: inHours(26), durationMinutes: 45, price: 0, communityId: group.id, meeting: 'kreya', publish: true }],
+    [creator, { title: 'Masterclass : construire son offre', description: 'Deux heures pour passer d’une idée à une offre claire, avec son prix et sa page de vente.', startsAt: inHours(72), durationMinutes: 120, price: 5000, capacity: 30, meeting: 'kreya', publish: true }],
+  ];
+  const liveIds = [];
+  for (const [who, body] of lives) liveIds.push((await call('/v1/creator/lives', { ...who, body })).live.id);
+  await call(`/v1/lives/${liveIds[0]}/registration`, buyer);
+  await call(`/v1/lives/${liveIds[0]}/registration`, creator);
+  await sql`UPDATE live_events SET starts_at = now() - interval '10 minutes' WHERE id = ${liveIds[0]}`;
 
   for (const [index, [itemType, itemId]] of [['product', products[0]], ['course', course.id]].entries()) {
     const payment = await call('/v1/payments/intents', { ...buyer, headers: { 'X-Idempotency-Key': `demo-seed-${index}-${Date.now()}` }, body: { itemType, itemId, itemTitle: 'Démo', productId: itemId, productTitle: 'Démo', creatorName: 'Démo', buyerId: mariam.user.id, countryCode: 'SN', currency: 'XOF', amount: 1, method: { id: 'card' }, customerEmail: DEMO_ACCOUNTS.Apprenante } });

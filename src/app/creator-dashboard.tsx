@@ -17,6 +17,8 @@ import { useSession } from '@/providers/session-provider';
 const actions = [
   { label: 'Créer un produit', icon: '+', href: '/create-product' as const, color: palette.coral },
   { label: 'Mes produits', icon: '▤', href: '/creator-products' as unknown as Href, color: palette.blue },
+  { label: 'Programmer un live', icon: '●', href: '/create-live' as unknown as Href, color: palette.live },
+  { label: 'Mes lives', icon: '◷', href: '/creator-lives' as unknown as Href, color: palette.plum },
   { label: 'Codes promo', icon: '%', href: '/creator-promo-codes' as unknown as Href, color: palette.green },
   { label: 'Mes clients', icon: '☺', href: '/creator-customers' as unknown as Href, color: palette.coral },
 ];

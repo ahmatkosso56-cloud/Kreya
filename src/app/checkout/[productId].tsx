@@ -8,11 +8,13 @@ import { LoadingView, StateMessage } from '@/components/state-message';
 import { palette } from '@/constants/kreya-theme';
 import { chargeCurrencyFor, formatMoney, paymentCountries, paymentMethodsFor } from '@/data/payment-countries';
 import { useCatalogItem } from '@/hooks/use-catalog-item';
+import { useRemoteLoad } from '@/hooks/use-remote-load';
 import { usePayments } from '@/hooks/use-payments';
 import { useSession } from '@/providers/session-provider';
 import type { PaymentMethod, PaymentMethodKind } from '@/types/payment';
 import { ApiRequestError } from '@/utils/api-client';
 import { confirmDemoPayment, createAttemptKey, createPaymentIntent, paymentsEnabled } from '@/utils/payment-gateway';
+import { liveApi } from '@/utils/live-api';
 import { promoApi, type PromoQuote } from '@/utils/promo-api';
 
 const kinds: { kind: PaymentMethodKind; title: string }[] = [
@@ -23,8 +25,12 @@ const kinds: { kind: PaymentMethodKind; title: string }[] = [
 
 export default function CheckoutScreen() {
   const { productId, itemType: itemTypeParam } = useLocalSearchParams<{ productId: string; itemType?: string }>();
-  const itemType = itemTypeParam === 'course' ? 'course' : 'product';
-  const { item, isLoading, error: loadError, reload } = useCatalogItem(itemType, productId);
+  const itemType = itemTypeParam === 'course' || itemTypeParam === 'live' ? itemTypeParam : 'product';
+  const catalog = useCatalogItem(itemType === 'live' ? 'product' : itemType, itemType === 'live' ? undefined : productId);
+  // Un live n’est pas dans le catalogue : on lit sa fiche directement.
+  const [liveItem, setLiveItem] = useState<{ id: string; title: string; price: number; currency: string; creatorName: string } | null>(null);
+  const liveState = useRemoteLoad(itemType === 'live' && productId ? `checkout-live.${productId}` : null, () => liveApi.get(productId), setLiveItem);
+  const { item, isLoading, error: loadError, reload } = itemType === 'live' ? { item: liveItem, ...liveState } : catalog;
   const { user } = useSession();
   const { savePayment } = usePayments();
   const [countryCode, setCountryCode] = useState('SN');
@@ -55,6 +61,7 @@ export default function CheckoutScreen() {
     setIsCheckingPromo(true);
     setPromoError(null);
     try {
+      if (itemType === 'live') return;
       setPromo(await promoApi.check({ itemType, itemId: item.id, code: promoInput.trim() }));
     } catch (caught) {
       setPromo(null);
@@ -107,7 +114,7 @@ export default function CheckoutScreen() {
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: palette.canvas }} contentContainerStyle={{ padding: 20, paddingBottom: 42, gap: 22 }}>
       <View style={{ padding: 18, borderRadius: 24, backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, gap: 10 }}>
-        <Text selectable style={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>{itemType === 'course' ? 'FORMATION' : 'PRODUIT'}</Text>
+        <Text selectable style={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>{{ course: 'FORMATION', live: 'PLACE POUR UN LIVE', product: 'PRODUIT' }[itemType]}</Text>
         <Text selectable style={{ color: palette.ink, fontSize: 19, fontWeight: '900' }}>{item.title}</Text>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
           <Text selectable style={{ flex: 1, color: palette.muted }}>{item.creatorName}</Text>
@@ -118,7 +125,7 @@ export default function CheckoutScreen() {
         </View>
       </View>
 
-      {promoApi.enabled ? (
+      {promoApi.enabled && itemType !== 'live' ? (
         <View style={{ gap: 8 }}>
           {promo ? (
             <View style={{ minHeight: 52, paddingHorizontal: 15, borderRadius: 16, backgroundColor: palette.greenSoft, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>

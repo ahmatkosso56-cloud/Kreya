@@ -4,6 +4,7 @@ import { useStoredState } from '@/hooks/use-stored-state';
 import { useSession } from '@/providers/session-provider';
 import type { CommunityGroup, CommunityPost, GroupVisibility } from '@/types/community';
 import { communityApi } from '@/utils/community-api';
+import { liveApi } from '@/utils/live-api';
 import { safetyApi } from '@/utils/safety-api';
 
 // Les groupes d’exemple ne servent qu’au mode sans serveur.
@@ -100,6 +101,15 @@ export function useCommunities() {
     patchPost(groupId, postId, (post) => ({ ...post, comments: [...post.comments, comment] }));
   }
 
+  /** Épingle (ou détache) une publication : les épinglées restent en tête du fil. */
+  async function setPinned(groupId: string, postId: string, pinned: boolean) {
+    if (remoteEnabled) await liveApi.setPostPinned(groupId, postId, pinned);
+    patchGroup(groupId, (group) => {
+      const posts = group.posts.map((post) => post.id === postId ? { ...post, pinned } : post);
+      return { ...group, posts: [...posts.filter((post) => post.pinned), ...posts.filter((post) => !post.pinned)] };
+    });
+  }
+
   async function deletePost(groupId: string, postId: string) {
     if (remoteEnabled) await communityApi.deletePost(groupId, postId);
     patchGroup(groupId, (group) => ({ ...group, posts: group.posts.filter((post) => post.id !== postId) }));
@@ -119,5 +129,5 @@ export function useCommunities() {
     })));
   }
 
-  return { groups, isLoading, error, reload, createGroup, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, addComment, deletePost, removeGroup, blockUser };
+  return { groups, isLoading, error, reload, createGroup, joinGroup, leaveGroup, reviewRequest, addPost, toggleLike, addComment, setPinned, deletePost, removeGroup, blockUser };
 }

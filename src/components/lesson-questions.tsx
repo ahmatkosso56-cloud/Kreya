@@ -1,3 +1,4 @@
+import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
@@ -10,6 +11,9 @@ import type { LessonAnswer, LessonQuestion, LessonQuestions } from '@/types/cour
 import { confirmAction } from '@/utils/confirm';
 import { courseApi } from '@/utils/course-api';
 import { relativeTime } from '@/utils/relative-time';
+
+const openReport = (targetType: 'lesson_question' | 'lesson_answer', targetId: string, title: string) =>
+  router.push({ pathname: '/report-content', params: { targetType, targetId, title: title.length > 80 ? `${title.slice(0, 78).replace(/\s+\S*$/, '')}…` : title } } as unknown as Href);
 
 const errorText = (caught: unknown, fallback: string) => caught instanceof Error ? caught.message : fallback;
 
@@ -147,6 +151,11 @@ export function QuestionThread({ question, userId, canManage, context, onAnswere
                 <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>Supprimer</Text>
               </Pressable>
             ) : null}
+            {answer.authorId !== userId ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Signaler la réponse de ${answer.authorName}`} hitSlop={8} onPress={() => openReport('lesson_answer', answer.id, answer.content)}>
+                <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>Signaler</Text>
+              </Pressable>
+            ) : null}
           </View>
           <Text selectable style={{ color: palette.ink, fontSize: 14, lineHeight: 21 }}>{answer.content}</Text>
         </View>
@@ -169,6 +178,7 @@ export function QuestionThread({ question, userId, canManage, context, onAnswere
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {!isReplying ? <Action label={`💬 Répondre${question.answers.length ? ` · ${question.answers.length}` : ''}`} onPress={() => setIsReplying(true)} /> : null}
         {canResolve ? <Action label={question.resolved ? 'Rouvrir' : '✓ Marquer résolue'} disabled={isBusy} onPress={() => void run(async () => { await courseApi.setResolved(question.lessonId, question.id, !question.resolved); onResolved(!question.resolved); }, 'Action impossible.')} /> : null}
+        {!isMine ? <Action label="Signaler" onPress={() => openReport('lesson_question', question.id, question.content)} /> : null}
         {isMine || canManage ? <Action label="Supprimer" tone="danger" disabled={isBusy} onPress={() => confirmAction({ title: 'Supprimer cette question ?', message: 'Ses réponses seront supprimées aussi.', confirmLabel: 'Supprimer', onConfirm: () => void run(async () => { await courseApi.deleteQuestion(question.lessonId, question.id); onDeleted(); }, 'Suppression impossible.') })} /> : null}
       </View>
     </View>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 
 import { useStoredState } from '@/hooks/use-stored-state';
 import { useSession } from '@/providers/session-provider';
@@ -40,6 +40,12 @@ export function useNotifications() {
       .catch(() => { /* Le cache local reste disponible hors ligne. */ });
     return () => { active = false; };
   }, [setNotifications, setPreferences, user]);
+
+  /** Recharge la liste depuis le serveur (en tirant l’écran vers le bas, ou en revenant dessus). */
+  const refresh = useCallback(async () => {
+    if (!user || !notificationApi.enabled) return;
+    setNotifications(await notificationApi.list());
+  }, [setNotifications, user]);
 
   const unreadCount = useMemo(() => notifications.filter((notification) => !notification.read).length, [notifications]);
 
@@ -83,5 +89,5 @@ export function useNotifications() {
     if (user && notificationApi.enabled) void notificationApi.updatePreferences(next).catch(() => {});
   }
 
-  return { notifications, preferences, unreadCount, addNotification, markAsRead, markAllAsRead, removeNotification, updatePreference };
+  return { notifications, preferences, unreadCount, refresh, addNotification, markAsRead, markAllAsRead, removeNotification, updatePreference };
 }

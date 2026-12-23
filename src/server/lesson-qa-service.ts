@@ -1,5 +1,6 @@
 import { database } from '@/server/database';
 import { ApiError } from '@/server/http';
+import { notRestricted } from '@/server/moderation';
 import { notifyUser } from '@/server/notification-service';
 import type { CreatorQuestion, LessonAnswer, LessonQuestion, LessonQuestions } from '@/types/course';
 
@@ -40,7 +41,7 @@ const lessonRoute = (access: Pick<LessonAccess, 'courseId' | 'lessonId'>) => `/l
 async function hydrate(rows: QuestionRow[], creatorId: (row: QuestionRow) => string): Promise<LessonQuestion[]> {
   const ids = rows.map((row) => row.id);
   const answers = ids.length
-    ? await database().query('SELECT a.id, a.question_id, a.author_id, u.name AS author_name, a.content, a.created_at FROM lesson_answers a JOIN users u ON u.id = a.author_id WHERE a.question_id = ANY($1::uuid[]) ORDER BY a.created_at', [ids]) as AnswerRow[]
+    ? await database().query(`SELECT a.id, a.question_id, a.author_id, u.name AS author_name, a.content, a.created_at FROM lesson_answers a JOIN users u ON u.id = a.author_id WHERE a.question_id = ANY($1::uuid[]) AND ${notRestricted('lesson_answer', 'a.id')} ORDER BY a.created_at`, [ids]) as AnswerRow[]
     : [];
   return rows.map((row) => ({
     id: row.id,
@@ -68,7 +69,7 @@ export async function listLessonQuestions(userId: string, lessonId: string): Pro
   const access = await lessonAccess(userId, lessonId);
   const rows = await database().query(
     `SELECT ${questionColumns} FROM lesson_questions q JOIN users u ON u.id = q.author_id
-     WHERE q.lesson_id = $1 AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $2 AND b.blocked_id = q.author_id)
+     WHERE q.lesson_id = $1 AND ${notRestricted('lesson_question', 'q.id')} AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $2 AND b.blocked_id = q.author_id)
      ORDER BY (q.resolved_at IS NULL) DESC, q.created_at DESC LIMIT 100`,
     [lessonId, userId],
   ) as QuestionRow[];
@@ -155,7 +156,7 @@ export async function listCreatorQuestions(userId: string, role: string | undefi
      JOIN course_lessons l ON l.id = q.lesson_id
      JOIN course_modules m ON m.id = l.module_id
      JOIN courses c ON c.id = m.course_id
-     WHERE c.creator_id = $1 AND q.author_id <> $1 AND q.resolved_at IS NULL
+     WHERE c.creator_id = $1 AND q.author_id <> $1 AND q.resolved_at IS NULL AND ${notRestricted('lesson_question', 'q.id')}
        AND NOT EXISTS (SELECT 1 FROM lesson_answers a WHERE a.question_id = q.id AND a.author_id = $1)
      ORDER BY q.created_at LIMIT 100`,
     [userId],

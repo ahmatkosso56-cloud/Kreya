@@ -52,6 +52,8 @@ export const contentTypeLabels: Record<string, string> = {
   community_post: 'Publication',
   community_comment: 'Commentaire',
   review: 'Avis',
+  lesson_question: 'Question de leçon',
+  lesson_answer: 'Réponse de leçon',
 };
 
 export const reportReasonLabels: Record<string, string> = {

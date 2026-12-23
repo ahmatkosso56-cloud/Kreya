@@ -657,7 +657,9 @@ export async function listAdminUsers(query: AdminListQuery = {}) {
         LEFT JOIN community_posts cp ON cr.target_type = 'community_post' AND cp.id::text = cr.target_id AND cp.author_id = u.id
         LEFT JOIN community_comments cc ON cr.target_type = 'community_comment' AND cc.id::text = cr.target_id AND cc.author_id = u.id
         LEFT JOIN reviews rv ON cr.target_type = 'review' AND rv.id::text = cr.target_id AND rv.user_id = u.id
-        WHERE p.id IS NOT NULL OR c.id IS NOT NULL OR cg.id IS NOT NULL OR cp.id IS NOT NULL OR cc.id IS NOT NULL OR rv.id IS NOT NULL
+        LEFT JOIN lesson_questions lq ON cr.target_type = 'lesson_question' AND lq.id::text = cr.target_id AND lq.author_id = u.id
+        LEFT JOIN lesson_answers la ON cr.target_type = 'lesson_answer' AND la.id::text = cr.target_id AND la.author_id = u.id
+        WHERE p.id IS NOT NULL OR c.id IS NOT NULL OR cg.id IS NOT NULL OR cp.id IS NOT NULL OR cc.id IS NOT NULL OR rv.id IS NOT NULL OR lq.id IS NOT NULL OR la.id IS NOT NULL
       ), 0)::int AS reports_received
     FROM users u
     WHERE u.status <> 'deleted'
@@ -736,11 +738,13 @@ export async function listAdminReports(query: AdminListQuery = {}) {
         WHEN r.target_type = 'community_post' THEN left(cp.content, 80)
         WHEN r.target_type = 'community_comment' THEN left(cc.content, 80)
         WHEN r.target_type = 'review' THEN left(rv.comment, 80)
+        WHEN r.target_type = 'lesson_question' THEN left(lq.content, 80)
+        WHEN r.target_type = 'lesson_answer' THEN left(la.content, 80)
         ELSE r.target_id
       END AS target_title,
-      COALESCE(owner_product.id, owner_course.id, owner_group.id, owner_post.id, owner_comment.id, owner_review.id) AS owner_id,
-      COALESCE(owner_product.name, owner_course.name, owner_group.name, owner_post.name, owner_comment.name, owner_review.name) AS owner_name,
-      COALESCE(owner_product.email, owner_course.email, owner_group.email, owner_post.email, owner_comment.email, owner_review.email) AS owner_email
+      COALESCE(owner_product.id, owner_course.id, owner_group.id, owner_post.id, owner_comment.id, owner_review.id, owner_question.id, owner_answer.id) AS owner_id,
+      COALESCE(owner_product.name, owner_course.name, owner_group.name, owner_post.name, owner_comment.name, owner_review.name, owner_question.name, owner_answer.name) AS owner_name,
+      COALESCE(owner_product.email, owner_course.email, owner_group.email, owner_post.email, owner_comment.email, owner_review.email, owner_question.email, owner_answer.email) AS owner_email
     FROM content_reports r
     JOIN users reporter ON reporter.id = r.reporter_id
     LEFT JOIN content_moderation m ON m.target_type = r.target_type AND m.target_id = r.target_id
@@ -756,6 +760,10 @@ export async function listAdminReports(query: AdminListQuery = {}) {
     LEFT JOIN users owner_comment ON owner_comment.id = cc.author_id
     LEFT JOIN reviews rv ON r.target_type = 'review' AND rv.id::text = r.target_id
     LEFT JOIN users owner_review ON owner_review.id = rv.user_id
+    LEFT JOIN lesson_questions lq ON r.target_type = 'lesson_question' AND lq.id::text = r.target_id
+    LEFT JOIN users owner_question ON owner_question.id = lq.author_id
+    LEFT JOIN lesson_answers la ON r.target_type = 'lesson_answer' AND la.id::text = r.target_id
+    LEFT JOIN users owner_answer ON owner_answer.id = la.author_id
     WHERE (${id}::text IS NULL OR r.id::text = ${id}::text)
       AND (${status}::text IS NULL OR r.status = ${status}::text)
       AND (${like}::text IS NULL OR r.target_id ILIKE ${like} OR r.details ILIKE ${like} OR reporter.name ILIKE ${like} OR reporter.email ILIKE ${like} OR p.title ILIKE ${like} OR c.title ILIKE ${like} OR cg.name ILIKE ${like})

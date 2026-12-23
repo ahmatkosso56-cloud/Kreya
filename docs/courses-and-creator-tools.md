@@ -29,6 +29,7 @@ Comme sur Udemy, chaque leçon a ses questions (`src/server/lesson-qa-service.ts
 - **Répondre** : le créateur et les autres apprenants. L’auteur de la question est prévenu ; une réponse du créateur est marquée « CRÉATEUR » et mise en avant.
 - **Résoudre** : l’auteur de la question ou le créateur. Les questions ouvertes passent en premier.
 - **Supprimer** : chacun ses messages ; le créateur peut tout supprimer dans sa formation. Les auteurs bloqués ne sont pas affichés.
+- **Signaler** (migration 029) : toute question ou réponse écrite par quelqu’un d’autre peut être signalée à l’équipe Kreya (`lesson_question`, `lesson_answer`). L’admin la traite dans « Signalements » comme les autres contenus ; si le signalement est retenu, elle disparaît de la leçon et de la boîte du créateur, et son auteur est prévenu.
 - **Boîte du créateur** (`/creator-questions`, bouton « Questions » du tableau de bord) : les questions encore ouvertes et sans réponse de sa part, les plus anciennes d’abord. Elles quittent la boîte dès qu’il répond ou les marque résolues.
 
 Routes : `GET|POST /v1/lessons/:id/questions`, `PATCH|DELETE /v1/lessons/:id/questions/:questionId` (`{ resolved }`), `POST /v1/lessons/:id/questions/:questionId/answers`, `DELETE …/answers/:answerId`, `GET /v1/creator/questions`.

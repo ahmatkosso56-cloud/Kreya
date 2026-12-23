@@ -1,4 +1,4 @@
-export type ModeratedType = 'product' | 'course' | 'community_group' | 'community_post' | 'community_comment' | 'review';
+export type ModeratedType = 'product' | 'course' | 'community_group' | 'community_post' | 'community_comment' | 'review' | 'lesson_question' | 'lesson_answer';
 
 /** Condition SQL : écarte les contenus restreints par la modération. `idExpression` est toujours écrit dans le code. */
 export function notRestricted(type: ModeratedType, idExpression: string) {

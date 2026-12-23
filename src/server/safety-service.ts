@@ -2,7 +2,7 @@ import { database } from '@/server/database';
 import { ApiError } from '@/server/http';
 import type { BlockedUser, ReportReason, ReportTargetType } from '@/types/safety';
 
-const reportTypes: ReportTargetType[] = ['product', 'course', 'community_group', 'community_post', 'community_comment', 'review'];
+const reportTypes: ReportTargetType[] = ['product', 'course', 'community_group', 'community_post', 'community_comment', 'review', 'lesson_question', 'lesson_answer'];
 const reportReasons: ReportReason[] = ['scam', 'inappropriate', 'harassment', 'copyright', 'misinformation', 'other'];
 
 async function targetOwner(type: ReportTargetType, id: string) {
@@ -13,6 +13,8 @@ async function targetOwner(type: ReportTargetType, id: string) {
     community_post: 'SELECT author_id AS owner_id FROM community_posts WHERE id::text = $1 LIMIT 1',
     community_comment: 'SELECT author_id AS owner_id FROM community_comments WHERE id::text = $1 LIMIT 1',
     review: 'SELECT user_id AS owner_id FROM reviews WHERE id::text = $1 LIMIT 1',
+    lesson_question: 'SELECT author_id AS owner_id FROM lesson_questions WHERE id::text = $1 LIMIT 1',
+    lesson_answer: 'SELECT author_id AS owner_id FROM lesson_answers WHERE id::text = $1 LIMIT 1',
   };
   const rows = await database().query(queries[type], [id]) as { owner_id: string }[];
   if (!rows[0]) throw new ApiError(404, 'REPORT_TARGET_NOT_FOUND', 'Contenu introuvable.');

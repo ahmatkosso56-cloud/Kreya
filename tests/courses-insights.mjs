@@ -245,6 +245,28 @@ const scenarios = {
     const after = (await expectStatus(200, base, { token: ana.token })).questions;
     assert.deepEqual(after.map((item) => [item.id, item.answers.length]), [[question.id, 1]]);
 
+    // Signaler à l’équipe Kreya : jamais son propre message ; masqué si l’admin retient le signalement.
+    const reportQa = (user, targetType, targetId) => request('/v1/content-reports', { method: 'POST', token: user.token, body: { targetType, targetId, reason: 'harassment' } });
+    assert.equal((await reportQa(ana, 'lesson_question', question.id)).data.code, 'CANNOT_REPORT_OWN_CONTENT');
+    assert.equal((await reportQa(ben, 'lesson_question', question.id)).status, 201);
+    assert.equal((await reportQa(ben, 'lesson_answer', after[0].answers[0].id)).status, 201);
+    assert.equal((await reportQa(ben, 'lesson_answer', '00000000-0000-0000-0000-000000000000')).status, 404);
+    const moderator = await register('client', 'modo');
+    await sql`UPDATE users SET role = 'admin' WHERE id = ${moderator.id}`;
+    const queue = (await expectStatus(200, `/v1/admin/reports?q=${question.id}`, { token: moderator.token })).reports;
+    assert.equal(queue.length, 1);
+    assert.equal(queue[0].targetTitle, question.content);
+    assert.equal(queue[0].owner.id, ana.id);
+    const answerReport = (await expectStatus(200, `/v1/admin/reports?q=${after[0].answers[0].id}`, { token: moderator.token })).reports[0];
+    assert.equal(answerReport.owner.id, creator.id);
+    await expectStatus(200, `/v1/admin/reports/${answerReport.id}`, { method: 'PATCH', token: moderator.token, body: { action: 'action' } });
+    assert.equal((await expectStatus(200, base, { token: ben.token })).questions[0].answers.length, 0, 'la réponse masquée disparaît');
+    await expectStatus(200, `/v1/admin/reports/${queue[0].id}`, { method: 'PATCH', token: moderator.token, body: { action: 'action' } });
+    assert.equal((await expectStatus(200, base, { token: ben.token })).questions.length, 0, 'la question masquée disparaît');
+    assert.equal((await notes(ana, 'Contenu retiré')).length, 1, 'l’autrice est prévenue');
+    await expectStatus(200, `/v1/admin/reports/${queue[0].id}`, { method: 'PATCH', token: moderator.token, body: { action: 'dismiss' } });
+    assert.equal((await expectStatus(200, base, { token: ben.token })).questions.length, 1, 'classé sans suite : elle revient');
+
     // Limite : 10 questions par heure (la question supprimée ne compte plus).
     for (let index = 0; index < 10; index += 1) await expectStatus(201, base, { method: 'POST', token: ben.token, body: { content: `Question numéro ${index + 2}` } });
     assert.equal((await request(base, { method: 'POST', token: ben.token, body: { content: 'Une de trop ?' } })).status, 429);

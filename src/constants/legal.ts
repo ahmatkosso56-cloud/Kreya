@@ -92,6 +92,7 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocument> = {
           'Les avis que tu laisses sont publics. Sur la page d’un contenu, ils affichent ton nom ; sur la boutique du créateur, seulement ton prénom.',
           'Tes messages privés ne sont lus que par la personne à qui tu écris. Si l’un de ses messages est signalé, l’équipe Kreya peut lire ce message pour vérifier le signalement.',
           'Les questions et réponses que tu écris sous une leçon sont visibles, avec ton nom, par le créateur et les autres personnes inscrites à la formation.',
+          'Tes notes de leçon sont privées : ni le créateur ni les autres apprenants ne peuvent les lire. Elles sont effacées si tu supprimes ton compte.',
           'Si tu obtiens un certificat de réussite, ton nom, le titre de la formation et la date sont visibles par toute personne qui a le lien du certificat.',
           'Quand tu t’inscris à un live, son animateur voit ton nom. Les lives se déroulent dans une salle Jitsi Meet (ou l’outil choisi par l’animateur) : ce que tu y montres ou dis est vu par les autres participants.',
           'Dans une communauté, les autres membres voient ton nom, ton rôle, tes publications, tes réactions, ton niveau et tes points. Dans une communauté publique, ces informations sont visibles par tout le monde, même sans compte Kreya.',

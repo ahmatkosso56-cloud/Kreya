@@ -20,6 +20,13 @@ Comme sur Udemy, l’apprenant reprend là où il s’est arrêté (`src/utils/l
 - **Lecteur de leçon** : nom de la formation, « Leçon 2 sur 5 », barre de progression, leçons précédente et suivante.
 - `GET /v1/course-progress` renvoie en plus `activity` : les dates des leçons terminées ces 60 derniers jours (500 au plus).
 
+## Notes de leçon
+
+- Sous chaque leçon, « Mes notes » permet à un inscrit (ou au créateur) de prendre des notes personnelles. Personne d’autre ne les lit, pas même le créateur.
+- Si la leçon a une vidéo, la note garde le moment de la lecture (`positionSeconds`). Toucher ce moment remonte en haut de la page et relance la vidéo à cet endroit ; depuis la page « Mes notes » d’une formation, il ouvre la leçon avec `?at=` et la vidéo démarre au bon moment.
+- Routes : `GET/POST /v1/lessons/:id/notes`, `PATCH/DELETE /v1/notes/:id` (l’auteur seulement, sinon 404), `GET /v1/courses/:id/notes` (toutes les notes de la formation, dans l’ordre du programme).
+- Limites : 2000 caractères par note, 200 notes par leçon. Les notes sont effacées à la suppression du compte (migration 033).
+
 ## Questions-réponses sous les leçons
 
 Comme sur Udemy, chaque leçon a ses questions (`src/server/lesson-qa-service.ts`, migration 028, écran `LessonQuestionsPanel` dans le lecteur).

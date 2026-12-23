@@ -1,17 +1,36 @@
 import { useEvent, useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import { useEffect, useRef, type RefObject } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { palette } from '@/constants/kreya-theme';
 import type { CourseLesson } from '@/types/course';
 
-export function LessonVideo({ lesson, onEnd }: { lesson: CourseLesson; onEnd?: () => void }) {
+/** Ce que la page de leçon peut demander à la vidéo : où on en est, et y revenir. */
+export type LessonVideoController = { currentTime: () => number; seekTo: (seconds: number) => void };
+
+export function LessonVideo({ lesson, onEnd, controllerRef, startAt }: { lesson: CourseLesson; onEnd?: () => void; controllerRef?: RefObject<LessonVideoController | null>; startAt?: number }) {
+  // Ouvrir la leçon depuis une note : la vidéo démarre au moment noté dès qu’elle est prête.
+  const pendingStart = useRef(startAt && startAt > 0 ? startAt : null);
   const player = useVideoPlayer(lesson.videoUri || null, (videoPlayer) => {
     videoPlayer.loop = false;
     videoPlayer.timeUpdateEventInterval = 1;
   });
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
   useEventListener(player, 'playToEnd', () => onEnd?.());
+  useEventListener(player, 'statusChange', ({ status }) => {
+    if (status !== 'readyToPlay' || pendingStart.current === null) return;
+    player.seekBy(pendingStart.current - player.currentTime);
+    pendingStart.current = null;
+  });
+  useEffect(() => {
+    if (!controllerRef || !lesson.videoUri) return;
+    controllerRef.current = {
+      currentTime: () => player.currentTime,
+      seekTo: (seconds) => { player.seekBy(seconds - player.currentTime); player.play(); },
+    };
+    return () => { controllerRef.current = null; };
+  }, [controllerRef, lesson.videoUri, player]);
   if (!lesson.videoUri) return null;
   return (
     <>

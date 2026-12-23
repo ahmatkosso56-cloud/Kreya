@@ -134,6 +134,7 @@ function KreyaStack() {
           <Stack.Screen name="course/[id]" options={{ title: 'Formation' }} />
           <Stack.Screen name="lesson-player" options={{ title: 'Leçon' }} />
           <Stack.Screen name="certificates" options={{ title: 'Mes certificats' }} />
+          <Stack.Screen name="course-notes/[id]" options={{ title: 'Mes notes' }} />
           <Stack.Screen name="my-lives" options={{ title: 'Mes lives' }} />
           <Stack.Screen name="profile" options={{ title: 'Mon profil' }} />
           <Stack.Screen name="report-content" options={{ title: 'Signaler un contenu', presentation: 'modal' }} />

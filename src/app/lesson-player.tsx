@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { ProgressBar } from '@/components/learning-cards';
-import { LessonHeader, LessonMessage, LessonVideo } from '@/components/lesson-parts';
+import { LessonNotesPanel } from '@/components/lesson-notes';
+import { LessonHeader, LessonMessage, LessonVideo, type LessonVideoController } from '@/components/lesson-parts';
 import { LessonQuestionsPanel } from '@/components/lesson-questions';
 import { LessonQuizCard } from '@/components/lesson-quiz';
 import { PrimaryButton } from '@/components/primary-button';
@@ -16,12 +17,15 @@ import { courseApi } from '@/utils/course-api';
 import { courseProgress } from '@/utils/learning';
 
 export default function LessonPlayerScreen() {
-  const { courseId, lessonId } = useLocalSearchParams<{ courseId: string; lessonId: string }>();
-  return <LessonPlayer key={lessonId} courseId={courseId} lessonId={lessonId} />;
+  const { courseId, lessonId, at } = useLocalSearchParams<{ courseId: string; lessonId: string; at?: string }>();
+  const startAt = Number(at);
+  return <LessonPlayer key={`${lessonId}.${at ?? ''}`} courseId={courseId} lessonId={lessonId} startAt={Number.isFinite(startAt) ? startAt : undefined} />;
 }
 
-function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: string }) {
+function LessonPlayer({ courseId, lessonId, startAt }: { courseId: string; lessonId: string; startAt?: number }) {
   const { user } = useSession();
+  const videoRef = useRef<LessonVideoController | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
   const { courses } = useCourses('learning');
   const { completedLessonIds, toggleLesson, markCompleted } = useCourseProgress();
   const [verifiedLesson, setVerifiedLesson] = useState<CourseLesson | null>(null);
@@ -74,6 +78,7 @@ function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: stri
 
   return (
     <ScrollView
+      ref={scrollRef}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: palette.canvas }}
@@ -88,7 +93,7 @@ function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: stri
           {moduleTitle ? <Text numberOfLines={1} style={{ color: palette.muted, fontSize: 12 }}>{moduleTitle} · {progress.percent} % de la formation</Text> : null}
         </Pressable>
       ) : null}
-      <LessonVideo lesson={lesson} onEnd={() => { if (!completedLessonIds.includes(lesson.id)) void toggle(); }} />
+      <LessonVideo lesson={lesson} controllerRef={videoRef} startAt={startAt} onEnd={() => { if (!completedLessonIds.includes(lesson.id)) void toggle(); }} />
       <LessonHeader lesson={lesson} />
       <Pressable
         accessibilityRole="button"
@@ -131,6 +136,14 @@ function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: stri
       {!nextLesson && isCompleted && !certificate && progress && progress.done < progress.total ? (
         <Text selectable style={{ color: palette.muted, textAlign: 'center', lineHeight: 20 }}>C’était la dernière leçon du programme. Il te reste {progress.total - progress.done} leçon{progress.total - progress.done > 1 ? 's' : ''} à terminer pour obtenir ton certificat.</Text>
       ) : null}
+      <LessonNotesPanel
+        courseId={courseId}
+        lessonId={lesson.id}
+        userId={user?.id}
+        hasVideo={Boolean(lesson.videoUri)}
+        currentTime={() => videoRef.current?.currentTime() ?? null}
+        onSeek={(seconds) => { videoRef.current?.seekTo(seconds); scrollRef.current?.scrollTo({ y: 0, animated: true }); }}
+      />
       <LessonQuestionsPanel lessonId={lesson.id} userId={user?.id} userName={user?.name} />
     </ScrollView>
   );

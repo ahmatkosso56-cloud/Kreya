@@ -40,6 +40,7 @@ export async function deleteAccount(userId: string, password: unknown, confirmat
     tx`UPDATE auth_sessions SET revoked_at = now() WHERE user_id = ${userId} AND revoked_at IS NULL`,
     tx`DELETE FROM push_tokens WHERE user_id = ${userId}`,
     tx`DELETE FROM course_certificates WHERE user_id = ${userId}`,
+    tx`DELETE FROM lesson_notes WHERE user_id = ${userId}`,
     tx`DELETE FROM notifications WHERE user_id = ${userId}`,
     tx`DELETE FROM notification_preferences WHERE user_id = ${userId}`,
     tx`DELETE FROM product_favorites WHERE user_id = ${userId}`,

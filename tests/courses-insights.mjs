@@ -342,6 +342,61 @@ const scenarios = {
     assert.equal((await expectStatus(200, base, { token: ana.token })).questions.length, 0);
     assert.equal((await request(attempts, { method: 'POST', token: ana.token, body: { answers: [] } })).status, 404);
   },
+
+  async 'notes de leçon : privées, triées par moment, modifiables et regroupées par formation'() {
+    const creator = await register('creator', 'noteprof');
+    const [ana, bob, stranger] = [await register('client', 'noteana'), await register('client', 'notebob'), await register('client', 'notecurieux')];
+    const course = await publishCourse(creator);
+    await course.publish();
+    await buyCourse(ana, course.courseId);
+    await buyCourse(bob, course.courseId);
+    const [first, second] = course.lessons;
+
+    // Sans accès à la formation, pas de notes possibles.
+    await expectStatus(403, `/v1/lessons/${first}/notes`, { token: stranger.token });
+    await expectStatus(403, `/v1/lessons/${first}/notes`, { method: 'POST', token: stranger.token, body: { content: 'Je ne suis pas inscrit' } });
+    await expectStatus(403, `/v1/courses/${course.courseId}/notes`, { token: stranger.token });
+    await expectStatus(401, `/v1/lessons/${first}/notes`);
+
+    // Contenu et moment de vidéo contrôlés.
+    await expectStatus(400, `/v1/lessons/${first}/notes`, { method: 'POST', token: ana.token, body: { content: '   ' } });
+    await expectStatus(400, `/v1/lessons/${first}/notes`, { method: 'POST', token: ana.token, body: { content: 'x'.repeat(2001) } });
+    await expectStatus(400, `/v1/lessons/${first}/notes`, { method: 'POST', token: ana.token, body: { content: 'ok', positionSeconds: -4 } });
+    await expectStatus(400, `/v1/lessons/${first}/notes`, { method: 'POST', token: ana.token, body: { content: 'ok', positionSeconds: 'midi' } });
+
+    const late = (await expectStatus(201, `/v1/lessons/${first}/notes`, { method: 'POST', token: ana.token, body: { content: 'Relancer après 48 h', positionSeconds: 135.8 } })).note;
+    assert.equal(late.positionSeconds, 135, 'le moment est arrondi à la seconde');
+    const free = (await expectStatus(201, `/v1/lessons/${first}/notes`, { method: 'POST', token: ana.token, body: { content: '  Idée générale  ' } })).note;
+    assert.equal(free.content, 'Idée générale');
+    assert.equal(free.positionSeconds, null);
+    await expectStatus(201, `/v1/lessons/${first}/notes`, { method: 'POST', token: ana.token, body: { content: 'Se présenter en une phrase', positionSeconds: 12 } });
+    await expectStatus(201, `/v1/lessons/${second}/notes`, { method: 'POST', token: ana.token, body: { content: 'Photos sur fond clair', positionSeconds: 3 } });
+    await expectStatus(201, `/v1/lessons/${first}/notes`, { method: 'POST', token: bob.token, body: { content: 'Note de Bob' } });
+
+    // Ordre : par moment de la vidéo, les notes sans moment à la fin ; jamais celles des autres.
+    const anaNotes = (await expectStatus(200, `/v1/lessons/${first}/notes`, { token: ana.token })).notes;
+    assert.deepEqual(anaNotes.map((note) => note.content), ['Se présenter en une phrase', 'Relancer après 48 h', 'Idée générale']);
+    const bobNotes = (await expectStatus(200, `/v1/lessons/${first}/notes`, { token: bob.token })).notes;
+    assert.deepEqual(bobNotes.map((note) => note.content), ['Note de Bob'], 'chacun ne voit que ses notes');
+
+    // Seule l’autrice modifie ou supprime sa note.
+    await expectStatus(404, `/v1/notes/${late.id}`, { method: 'PATCH', token: bob.token, body: { content: 'piratée' } });
+    await expectStatus(404, `/v1/notes/${late.id}`, { method: 'DELETE', token: bob.token });
+    await expectStatus(404, '/v1/notes/pas-un-id', { method: 'DELETE', token: ana.token });
+    const edited = (await expectStatus(200, `/v1/notes/${late.id}`, { method: 'PATCH', token: ana.token, body: { content: 'Relancer après 24 h' } })).note;
+    assert.equal(edited.content, 'Relancer après 24 h');
+    assert.equal(edited.positionSeconds, 135, 'modifier le texte garde le moment');
+    await expectStatus(200, `/v1/notes/${free.id}`, { method: 'DELETE', token: ana.token });
+    await expectStatus(404, `/v1/notes/${free.id}`, { method: 'DELETE', token: ana.token });
+
+    // Vue d’ensemble de la formation, dans l’ordre du programme.
+    const overview = await expectStatus(200, `/v1/courses/${course.courseId}/notes`, { token: ana.token });
+    assert.equal(overview.total, 3);
+    assert.deepEqual(overview.lessons.map((group) => [group.lessonTitle, group.notes.length]), [['Bienvenue', 2], ['Le catalogue', 1]]);
+    assert.equal(overview.lessons[0].moduleTitle, 'Les bases');
+    const creatorView = await expectStatus(200, `/v1/courses/${course.courseId}/notes`, { token: creator.token });
+    assert.equal(creatorView.total, 0, 'le créateur ne lit pas les notes des apprenants');
+  },
 };
 
 let failed = 0;

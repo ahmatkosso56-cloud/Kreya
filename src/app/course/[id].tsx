@@ -60,6 +60,14 @@ export default function CourseScreen() {
           </Pressable>
         ) : null}
       </View>
+      <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/course-notes/[id]', params: { id: course.id } } as unknown as Href)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, backgroundColor: '#FFF8E6', borderWidth: 1, borderColor: palette.line }}>
+        <Text style={{ fontSize: 22 }}>📝</Text>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ color: palette.ink, fontWeight: '900' }}>Mes notes</Text>
+          <Text style={{ color: palette.muted, fontSize: 12 }}>Tout ce que tu as noté pendant les leçons</Text>
+        </View>
+        <Text style={{ color: palette.muted }}>›</Text>
+      </Pressable>
       {certificate ? (
         <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/certificate/[id]', params: { id: certificate.id } } as unknown as Href)} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, borderRadius: 22, backgroundColor: palette.yellow }}>
           <Text style={{ fontSize: 28 }}>🎓</Text>

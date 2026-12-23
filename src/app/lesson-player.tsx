@@ -1,13 +1,13 @@
-import { useEvent, useEventListener } from 'expo';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
+import { LessonHeader, LessonMessage, LessonVideo } from '@/components/lesson-parts';
+import { PrimaryButton } from '@/components/primary-button';
 import { palette } from '@/constants/kreya-theme';
 import { useCourseProgress } from '@/hooks/use-course-progress';
 import { useCourses } from '@/hooks/use-courses';
-import type { CourseLesson } from '@/types/course';
+import type { CourseCertificate, CourseLesson } from '@/types/course';
 import { courseApi } from '@/utils/course-api';
 
 export default function LessonPlayerScreen() {
@@ -21,17 +21,13 @@ function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: stri
   const [verifiedLesson, setVerifiedLesson] = useState<CourseLesson | null>(null);
   const [accessError, setAccessError] = useState<string | null>(null);
   const [isVerifying, setIsVerifying] = useState(courseApi.enabled);
+  const [certificate, setCertificate] = useState<CourseCertificate | null>(null);
   const course = courses.find((item) => item.id === courseId);
   const courseLessons = course?.modules.flatMap((module) => module.lessons) ?? [];
   const lessonIndex = courseLessons.findIndex((item) => item.id === lessonId);
   const cachedLesson = courseLessons[lessonIndex];
   const nextLesson = lessonIndex >= 0 ? courseLessons[lessonIndex + 1] : undefined;
   const lesson = courseApi.enabled ? verifiedLesson : cachedLesson;
-  const player = useVideoPlayer(lesson?.videoUri || null, (videoPlayer) => {
-    videoPlayer.loop = false;
-    videoPlayer.timeUpdateEventInterval = 1;
-  });
-  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
   const isCompleted = completedLessonIds.includes(lessonId);
 
   useEffect(() => {
@@ -56,45 +52,38 @@ function LessonPlayer({ courseId, lessonId }: { courseId: string; lessonId: stri
     return () => { active = false; };
   }, [courseId, lessonId]);
 
-  useEventListener(player, 'playToEnd', () => {
-    if (lesson && !completedLessonIds.includes(lesson.id)) toggleLesson(lesson.id);
-  });
+  async function toggle() {
+    if (!lesson) return;
+    const issued = await toggleLesson(lesson.id);
+    if (issued) setCertificate(issued);
+  }
 
-  if (isVerifying) return <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 24 }}><Text selectable>Vérification de ton accès…</Text></ScrollView>;
-  if (accessError) return <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 24 }}><Text selectable accessibilityRole="alert" style={{ color: palette.danger, fontWeight: '800' }}>{accessError}</Text></ScrollView>;
-  if (!lesson) return <ScrollView contentInsetAdjustmentBehavior="automatic"><Text selectable>Leçon introuvable.</Text></ScrollView>;
+  if (isVerifying) return <LessonMessage text="Vérification de ton accès…" />;
+  if (accessError) return <LessonMessage text={accessError} isError />;
+  if (!lesson) return <LessonMessage text="Leçon introuvable." />;
 
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       style={{ flex: 1, backgroundColor: palette.canvas }}
       contentContainerStyle={{ padding: 20, gap: 20, paddingBottom: 42 }}>
-      {lesson.videoUri ? <View style={{ borderRadius: 24, overflow: 'hidden', backgroundColor: '#000' }}>
-        <VideoView
-          player={player}
-          nativeControls
-          allowsPictureInPicture
-          fullscreenOptions={{ enable: true }}
-          contentFit="contain"
-          style={{ width: '100%', aspectRatio: 16 / 9 }}
-        />
-      </View> : null}
-      <View style={{ gap: 8 }}>
-        <Text selectable style={{ color: palette.ink, fontSize: 26, lineHeight: 32, fontWeight: '900' }}>{lesson.title}</Text>
-        <Text selectable style={{ color: palette.muted, fontSize: 15, lineHeight: 23 }}>{lesson.description || 'Prends des notes et avance à ton rythme.'}</Text>
-      </View>
-      {lesson.videoUri ? <Pressable
-        onPress={() => (isPlaying ? player.pause() : player.play())}
-        style={{ minHeight: 52, borderRadius: 17, backgroundColor: palette.blueSoft, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: palette.blue, fontWeight: '900' }}>{isPlaying ? 'Mettre en pause' : 'Lire la vidéo'}</Text>
-      </Pressable> : null}
+      <LessonVideo lesson={lesson} onEnd={() => { if (!completedLessonIds.includes(lesson.id)) void toggle(); }} />
+      <LessonHeader lesson={lesson} />
       <Pressable
-        onPress={() => toggleLesson(lesson.id)}
+        accessibilityRole="button"
+        onPress={() => void toggle()}
         style={{ minHeight: 54, borderRadius: 18, backgroundColor: isCompleted ? palette.greenSoft : palette.coral, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ color: isCompleted ? palette.green : palette.white, fontWeight: '900' }}>
           {isCompleted ? '✓ Leçon terminée' : 'Marquer comme terminée'}
         </Text>
       </Pressable>
+      {certificate ? (
+        <View accessibilityLiveRegion="polite" style={{ padding: 20, gap: 12, borderRadius: 24, backgroundColor: palette.green }}>
+          <Text selectable style={{ color: palette.yellow, fontSize: 12, fontWeight: '900' }}>FORMATION TERMINÉE</Text>
+          <Text selectable style={{ color: palette.white, fontSize: 20, lineHeight: 26, fontWeight: '900' }}>Bravo ! Ton certificat est prêt.</Text>
+          <PrimaryButton label="Voir mon certificat" onPress={() => router.push({ pathname: '/certificate/[id]', params: { id: certificate.id } } as unknown as Href)} />
+        </View>
+      ) : null}
       {nextLesson ? (
         <Pressable accessibilityRole="button" onPress={() => router.replace({ pathname: '/lesson-player', params: { courseId, lessonId: nextLesson.id } } as unknown as Href)} style={{ padding: 16, borderRadius: 18, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.white, gap: 4 }}>
           <Text style={{ color: palette.muted, fontSize: 12, fontWeight: '800' }}>LEÇON SUIVANTE</Text>

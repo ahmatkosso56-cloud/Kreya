@@ -375,6 +375,10 @@ export const paymentStore = {
       existing.itemType === 'course'
         ? sql.query(`DELETE FROM course_enrollments WHERE user_id = $1 AND course_id = $2::uuid AND payment_id = $3`, [existing.buyerId, existing.itemId, existing.id])
         : sql.query(`SELECT 1`, []),
+      // Une formation remboursée ne donne plus droit à son certificat.
+      existing.itemType === 'course'
+        ? sql.query(`DELETE FROM course_certificates WHERE user_id = $1 AND course_id = $2::uuid`, [existing.buyerId, existing.itemId])
+        : sql.query(`SELECT 1`, []),
       sql.query(`DELETE FROM purchases WHERE order_id = $1`, [existing.orderId]),
     ]);
 

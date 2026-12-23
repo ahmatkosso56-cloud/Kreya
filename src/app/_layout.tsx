@@ -76,6 +76,8 @@ function KreyaStack() {
         <Stack.Screen name="product/[id]" options={{ title: 'Détail du produit' }} />
         <Stack.Screen name="course-preview/[id]" options={{ title: 'Découvrir la formation' }} />
         <Stack.Screen name="legal/[doc]" options={{ title: 'Informations légales' }} />
+        <Stack.Screen name="lesson-preview" options={{ title: 'Aperçu gratuit' }} />
+        <Stack.Screen name="certificate/[id]" options={{ title: 'Certificat' }} />
 
         <Stack.Protected guard={!!user}>
           <Stack.Protected guard={user?.role === 'client'}>
@@ -92,6 +94,7 @@ function KreyaStack() {
             <Stack.Screen name="creator-groups" options={{ title: 'Mes groupes' }} />
             <Stack.Screen name="creator-shop" options={{ title: 'Ma boutique' }} />
             <Stack.Screen name="creator-promo-codes" options={{ title: 'Codes promo' }} />
+            <Stack.Screen name="creator-customers" options={{ title: 'Mes clients' }} />
             <Stack.Screen name="ai-assistant" options={{ title: 'Assistant IA' }} />
             <Stack.Screen name="wallet" options={{ title: 'Mon wallet' }} />
             <Stack.Screen name="withdrawal" options={{ title: 'Demander un retrait', presentation: 'modal' }} />
@@ -113,6 +116,7 @@ function KreyaStack() {
           <Stack.Screen name="my-courses" options={{ title: 'Mes formations' }} />
           <Stack.Screen name="course/[id]" options={{ title: 'Formation' }} />
           <Stack.Screen name="lesson-player" options={{ title: 'Leçon' }} />
+          <Stack.Screen name="certificates" options={{ title: 'Mes certificats' }} />
           <Stack.Screen name="communities" options={{ title: 'Communautés' }} />
           <Stack.Screen name="group/[id]" options={{ title: 'Communauté' }} />
           <Stack.Screen name="post/[id]" options={{ title: 'Discussion' }} />

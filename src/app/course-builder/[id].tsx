@@ -9,12 +9,15 @@ import { formatPrice } from '@/data/mock-products';
 import { useCourses } from '@/hooks/use-courses';
 import { confirmAction } from '@/utils/confirm';
 
+const toLines = (items?: string[]) => (items ?? []).join('\n');
+const fromLines = (text: string) => text.split('\n').map((line) => line.trim()).filter(Boolean);
+
 const detailInput = { minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.canvas, color: palette.ink, padding: 14, fontSize: 15 } as const;
 
 export default function CourseBuilderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { courses, isLoading, error: loadError, reload, addModule, updateDetails, removeModule, removeLesson } = useCourses('teaching');
-  const [draft, setDraft] = useState<{ title: string; description: string; price: string } | null>(null);
+  const { courses, isLoading, error: loadError, reload, addModule, updateDetails, removeModule, removeLesson, setLessonPreview } = useCourses('teaching');
+  const [draft, setDraft] = useState<{ title: string; description: string; price: string; outcomes: string; requirements: string } | null>(null);
   const [isSavingDetails, setIsSavingDetails] = useState(false);
   const [moduleTitle, setModuleTitle] = useState('');
   const [isAdding, setIsAdding] = useState(false);
@@ -31,7 +34,7 @@ export default function CourseBuilderScreen() {
     setIsSavingDetails(true);
     setError(null);
     try {
-      await updateDetails(course!.id, { title: draft.title.trim(), description: draft.description.trim(), price: Number(draft.price) });
+      await updateDetails(course!.id, { title: draft.title.trim(), description: draft.description.trim(), price: Number(draft.price), learningOutcomes: fromLines(draft.outcomes), requirements: fromLines(draft.requirements) });
       setDraft(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Modification impossible.');
@@ -71,10 +74,10 @@ export default function CourseBuilderScreen() {
       contentContainerStyle={{ padding: 20, gap: 20, paddingBottom: 42 }}>
       <View style={{ gap: 6 }}>
         <Text selectable style={{ color: palette.ink, fontSize: 27, fontWeight: '900' }}>{course.title}</Text>
-        <Text selectable style={{ color: palette.muted, lineHeight: 21 }}>{formatPrice(course.price, course.currency)} · Organise le contenu dans l’ordre naturel d’apprentissage.</Text>
+        <Text selectable style={{ color: palette.muted, lineHeight: 21 }}>{formatPrice(course.price, course.currency)} · Organise le contenu dans l’ordre naturel d’apprentissage. Touche « Aperçu » sur une leçon pour la rendre visible avant l’achat.</Text>
         {!draft ? (
-          <Pressable accessibilityRole="button" onPress={() => setDraft({ title: course.title, description: course.description, price: String(course.price) })} style={{ alignSelf: 'flex-start', paddingVertical: 8 }}>
-            <Text style={{ color: palette.blue, fontWeight: '900' }}>Modifier le titre, la description ou le prix</Text>
+          <Pressable accessibilityRole="button" onPress={() => setDraft({ title: course.title, description: course.description, price: String(course.price), outcomes: toLines(course.learningOutcomes), requirements: toLines(course.requirements) })} style={{ alignSelf: 'flex-start', paddingVertical: 8 }}>
+            <Text style={{ color: palette.blue, fontWeight: '900' }}>Modifier la présentation : titre, prix, objectifs, prérequis</Text>
           </Pressable>
         ) : null}
       </View>
@@ -83,6 +86,10 @@ export default function CourseBuilderScreen() {
           <TextInput accessibilityLabel="Titre de la formation" value={draft.title} onChangeText={(title) => setDraft({ ...draft, title })} style={detailInput} />
           <TextInput accessibilityLabel="Description de la formation" value={draft.description} onChangeText={(description) => setDraft({ ...draft, description })} multiline textAlignVertical="top" style={[detailInput, { minHeight: 110 }]} />
           <TextInput accessibilityLabel="Prix en FCFA, 0 pour gratuit" value={draft.price} onChangeText={(price) => setDraft({ ...draft, price })} keyboardType="numeric" style={detailInput} />
+          <Text style={{ color: palette.ink, fontWeight: '800', marginTop: 4 }}>Ce que l’apprenant va apprendre</Text>
+          <TextInput accessibilityLabel="Ce que l’apprenant va apprendre, un point par ligne" value={draft.outcomes} onChangeText={(outcomes) => setDraft({ ...draft, outcomes })} placeholder={'Un point par ligne, 8 au maximum\nEx. Créer sa première boutique en ligne'} placeholderTextColor="#8A958F" multiline textAlignVertical="top" style={[detailInput, { minHeight: 96 }]} />
+          <Text style={{ color: palette.ink, fontWeight: '800', marginTop: 4 }}>Prérequis</Text>
+          <TextInput accessibilityLabel="Prérequis, un point par ligne" value={draft.requirements} onChangeText={(requirements) => setDraft({ ...draft, requirements })} placeholder={'Un point par ligne\nEx. Avoir un smartphone'} placeholderTextColor="#8A958F" multiline textAlignVertical="top" style={[detailInput, { minHeight: 76 }]} />
           <PrimaryButton label={isSavingDetails ? 'Enregistrement…' : 'Enregistrer'} onPress={() => void saveDetails()} disabled={!canSaveDetails || isSavingDetails} />
           <Pressable accessibilityRole="button" onPress={() => setDraft(null)} style={{ padding: 8 }}><Text style={{ textAlign: 'center', color: palette.muted, fontWeight: '800' }}>Annuler</Text></Pressable>
         </View>
@@ -120,6 +127,14 @@ export default function CourseBuilderScreen() {
                 <Text selectable style={{ color: palette.ink, fontSize: 14, fontWeight: '800' }}>{lessonIndex + 1}. {lesson.title}</Text>
                 <Text selectable numberOfLines={1} style={{ color: palette.muted, fontSize: 12 }}>{lesson.videoName || 'Sans vidéo'}</Text>
               </View>
+              <Pressable
+                accessibilityRole="switch"
+                accessibilityState={{ checked: Boolean(lesson.isPreview) }}
+                accessibilityLabel={`Aperçu gratuit pour ${lesson.title}`}
+                onPress={() => { setError(null); void setLessonPreview(course.id, module.id, lesson.id, !lesson.isPreview).catch((caught) => setError(caught instanceof Error ? caught.message : 'Modification impossible.')); }}
+                style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 99, borderWidth: 1, borderColor: lesson.isPreview ? palette.blue : palette.line, backgroundColor: lesson.isPreview ? palette.blueSoft : palette.white }}>
+                <Text style={{ color: lesson.isPreview ? palette.blue : palette.muted, fontSize: 11, fontWeight: '900' }}>{lesson.isPreview ? '✓ Aperçu' : 'Aperçu'}</Text>
+              </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={`Supprimer la leçon ${lesson.title}`} hitSlop={10} onPress={() => confirmRemoval(`Supprimer « ${lesson.title} » ?`, 'La progression des apprenants sur cette leçon sera perdue.', () => removeLesson(course.id, module.id, lesson.id))}>
                 <Text style={{ color: palette.danger, fontSize: 18, fontWeight: '900' }}>×</Text>
               </Pressable>

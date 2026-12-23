@@ -35,6 +35,7 @@ export default function ProfileScreen() {
 
   const menuItems: { label: string; href?: Href }[] = [
     { label: 'Mes paiements', href: '/transactions' as Href },
+    { label: 'Mes certificats', href: '/certificates' as Href },
     { label: 'Notifications', href: '/notification-settings' as Href },
     { label: 'Sécurité du compte', href: '/account-security' as Href },
     { label: 'Utilisateurs bloqués', href: '/blocked-users' as Href },

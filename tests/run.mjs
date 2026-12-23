@@ -31,6 +31,7 @@ const scenarios = [
   'tests/hardening.mjs',
   'tests/ai-assistant.mjs',
   'tests/promo-account.mjs',
+  'tests/courses-insights.mjs',
 ].filter((file) => !filter || file.includes(filter));
 
 // Ces valeurs passent avant celles de .env.local : aucun secret réel n’est utilisé.

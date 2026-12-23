@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     const user = await requireUser(request);
     const body = await request.json() as { lessonId?: string; completed?: boolean };
     if (!body.lessonId || typeof body.completed !== 'boolean') throw new ApiError(400, 'INVALID_PROGRESS', 'Progression invalide.');
-    await setLessonCompleted(user.id, body.lessonId, body.completed);
-    return json(request, { success: true });
+    const { certificate } = await setLessonCompleted(user.id, body.lessonId, body.completed);
+    return json(request, { success: true, certificate });
   } catch (error) { return errorResponse(request, error); }
 }

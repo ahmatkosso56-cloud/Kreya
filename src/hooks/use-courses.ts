@@ -2,7 +2,7 @@ import { useRemoteLoad } from '@/hooks/use-remote-load';
 import { useStoredState } from '@/hooks/use-stored-state';
 import { useSession } from '@/providers/session-provider';
 import type { Course, CourseLesson } from '@/types/course';
-import { courseApi } from '@/utils/course-api';
+import { courseApi, type CourseDetailsInput } from '@/utils/course-api';
 
 const EMPTY_COURSES: Course[] = [];
 
@@ -26,7 +26,7 @@ export function useCourses(scope: 'teaching' | 'learning') {
     return course;
   }
 
-  async function updateDetails(courseId: string, input: { title: string; description: string; price: number }) {
+  async function updateDetails(courseId: string, input: CourseDetailsInput) {
     if (remoteEnabled) await courseApi.updateDetails(courseId, input);
     patchCourse(courseId, (course) => ({ ...course, ...input }));
   }
@@ -57,6 +57,14 @@ export function useCourses(scope: 'teaching' | 'learning') {
     }));
   }
 
+  async function setLessonPreview(courseId: string, moduleId: string, lessonId: string, isPreview: boolean) {
+    if (remoteEnabled) await courseApi.setLessonPreview(courseId, moduleId, lessonId, isPreview);
+    patchCourse(courseId, (course) => ({
+      ...course,
+      modules: course.modules.map((module) => module.id === moduleId ? { ...module, lessons: module.lessons.map((lesson) => lesson.id === lessonId ? { ...lesson, isPreview } : lesson) } : module),
+    }));
+  }
+
   async function togglePublished(courseId: string) {
     const course = courses.find((item) => item.id === courseId);
     if (!course) return;
@@ -70,5 +78,5 @@ export function useCourses(scope: 'teaching' | 'learning') {
     setCourses((current) => current.filter((course) => course.id !== courseId));
   }
 
-  return { courses, isLoading, error, reload, createCourse, updateDetails, addModule, addLesson, removeModule, removeLesson, togglePublished, removeCourse };
+  return { courses, isLoading, error, reload, createCourse, updateDetails, addModule, addLesson, removeModule, removeLesson, setLessonPreview, togglePublished, removeCourse };
 }

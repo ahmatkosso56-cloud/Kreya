@@ -1,0 +1,29 @@
+# Formations et outils créateur
+
+## Présentation d’une formation
+
+- `learning_outcomes` (« Ce que tu vas apprendre ») et `requirements` (« Prérequis ») : listes JSON de 8 points au maximum, de 3 à 160 caractères chacun. Le créateur les modifie depuis « Programme de la formation ». Un `PUT /v1/courses/:id` sans ces champs les garde tels quels.
+- `GET /v1/course-outline?id=` (public) : objectifs, prérequis, modules et titres des leçons d’une formation publiée. Aucune vidéo n’y figure.
+
+## Leçons en aperçu gratuit
+
+- Le créateur active « Aperçu » sur une leçon : `PATCH /v1/courses/:id/modules/:moduleId/lessons/:lessonId` avec `{ isPreview }`.
+- `GET /v1/course-lesson-preview?id=` (public) renvoie la leçon et un lien vidéo, seulement si la leçon est en aperçu et la formation en vente. L’écran `/lesson-preview` est accessible sans compte.
+
+## Certificats de réussite
+
+- Délivré automatiquement quand l’apprenant coche la dernière leçon (`POST /v1/course-progress` renvoie alors `certificate`). Il faut être inscrit ou avoir un accès valide ; le créateur n’en reçoit pas sur ses propres formations.
+- Pour une formation terminée avant cette fonction : `POST /v1/certificates` avec `{ courseId }`.
+- Le certificat garde le nom de l’apprenant, le titre de la formation et le nom du créateur du jour de sa délivrance (table `course_certificates`).
+- `GET /v1/certificates/:id` et l’écran `/certificate/:id` sont publics, pour qu’un recruteur puisse vérifier le certificat. Ils ne montrent que ce qui est imprimé dessus.
+- Un remboursement de la formation supprime le certificat. La suppression du compte aussi.
+
+## Mes clients
+
+- `GET /v1/creator/customers` : toute personne qui a obtenu un produit ou rejoint une formation du créateur, avec ses contenus, le total payé par devise et les dates.
+- L’e-mail et le téléphone des clients ne sont jamais transmis au créateur, comme l’annonce la politique de confidentialité. Les comptes supprimés n’apparaissent plus.
+- L’export CSV est fait dans l’app (séparateur `;`, BOM UTF-8 pour Excel, cellules protégées contre les formules). Sur le web il télécharge un fichier ; sur téléphone il ouvre le partage.
+
+## Trophées
+
+- `GET /v1/creator/trophies` calcule 9 paliers à partir des données existantes (ventes, clients, contenus publiés, avis, apprenants certifiés). Rien n’est stocké : ajouter un palier revient à l’ajouter à la liste `milestones` de `src/server/creator-insights-service.ts`.

@@ -32,10 +32,12 @@ export async function seedDemo(api, databaseUrl) {
     products.push(product.id);
   }
 
-  const { course } = await call('/v1/courses', { ...creator, body: { title: 'Vendre sur WhatsApp', description: 'Du premier message à la commande payée, en leçons courtes.', price: 15000 } });
+  const { course } = await call('/v1/courses', { ...creator, body: { title: 'Vendre sur WhatsApp', description: 'Du premier message à la commande payée, en leçons courtes.', price: 15000, learningOutcomes: ['Préparer un profil WhatsApp Business qui inspire confiance', 'Écrire un premier message qui donne envie de répondre', 'Transformer une conversation en commande payée'], requirements: ['Un smartphone avec WhatsApp', 'Un produit ou un service à vendre'] } });
   const { module } = await call(`/v1/courses/${course.id}/modules`, { ...creator, body: { title: 'Bien démarrer' } });
-  for (const title of ['Préparer son profil', 'Écrire un premier message']) {
-    await call(`/v1/courses/${course.id}/modules/${module.id}/lessons`, { ...creator, body: { title, description: 'Regarde, puis applique tout de suite.', videoUri: '', videoName: '' } });
+  for (const [index, title] of ['Préparer son profil', 'Écrire un premier message'].entries()) {
+    const { lesson } = await call(`/v1/courses/${course.id}/modules/${module.id}/lessons`, { ...creator, body: { title, description: 'Regarde, puis applique tout de suite.', videoUri: '', videoName: '' } });
+    // La première leçon est en aperçu gratuit.
+    if (index === 0) await call(`/v1/courses/${course.id}/modules/${module.id}/lessons/${lesson.id}`, { ...creator, method: 'PATCH', body: { isPreview: true } });
   }
   await call(`/v1/courses/${course.id}`, { ...creator, method: 'PUT', body: { status: 'published' } });
 

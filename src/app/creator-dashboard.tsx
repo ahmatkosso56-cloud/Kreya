@@ -1,6 +1,8 @@
 import { Link, router, type Href } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 
+import { CreatorTrophies } from '@/components/creator-trophies';
 import { SectionHeading } from '@/components/section-heading';
 import { palette } from '@/constants/kreya-theme';
 import { useCreatorProducts } from '@/hooks/use-creator-products';
@@ -16,6 +18,7 @@ const actions = [
   { label: 'Créer un produit', icon: '+', href: '/create-product' as const, color: palette.coral },
   { label: 'Mes produits', icon: '▤', href: '/creator-products' as unknown as Href, color: palette.blue },
   { label: 'Codes promo', icon: '%', href: '/creator-promo-codes' as unknown as Href, color: palette.green },
+  { label: 'Mes clients', icon: '☺', href: '/creator-customers' as unknown as Href, color: palette.coral },
 ];
 
 export default function CreatorDashboardScreen() {
@@ -26,6 +29,7 @@ export default function CreatorDashboardScreen() {
   const { unreadCount } = useNotifications();
   const { wallet } = useWallet();
   const { data: analytics, isLoading: analyticsLoading, error: analyticsError, refresh } = useCreatorAnalytics();
+  const [refreshKey, setRefreshKey] = useState(0);
   const summary = analytics?.summary;
   const viewChange = summary?.viewsPrevious30d ? Math.round(((summary.views30d - summary.viewsPrevious30d) / summary.viewsPrevious30d) * 100) : summary?.views30d ? 100 : 0;
   const metrics = [
@@ -46,7 +50,7 @@ export default function CreatorDashboardScreen() {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      refreshControl={<RefreshControl refreshing={analyticsLoading} onRefresh={() => void refresh()} tintColor={palette.green} />}
+      refreshControl={<RefreshControl refreshing={analyticsLoading} onRefresh={() => { setRefreshKey((value) => value + 1); void refresh(); }} tintColor={palette.green} />}
       style={{ flex: 1, backgroundColor: palette.canvas }}
       contentContainerStyle={{ padding: 20, paddingBottom: 42, gap: 26 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -167,14 +171,17 @@ export default function CreatorDashboardScreen() {
         {!analyticsLoading && !analytics?.topContent.length ? <Text selectable style={{ color: palette.muted }}>Publie un produit ou une formation pour commencer à mesurer ses performances.</Text> : null}
       </View>
 
+      {user ? <CreatorTrophies userId={user.id} refreshKey={refreshKey} /> : null}
+
       <View style={{ gap: 14 }}>
         <SectionHeading title="Actions rapides" />
-        <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {actions.map((action) => (
             <Link href={action.href} asChild key={action.label}>
               <Pressable
                 style={{
-                  flex: 1,
+                  flexBasis: '45%',
+                  flexGrow: 1,
                   borderRadius: 20,
                   borderCurve: 'continuous',
                   backgroundColor: palette.white,

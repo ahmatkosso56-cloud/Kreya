@@ -87,7 +87,8 @@ export const legalDocuments: Record<LegalDocumentId, LegalDocument> = {
         paragraphs: [
           'Avec les prestataires qui font tourner le service, uniquement pour ce besoin : les prestataires de paiement (PayDunya, CinetPay, Flutterwave et passerelles carte ou crypto), l’hébergement de la base de données, le stockage des fichiers (Cloudflare R2), l’envoi d’e-mails et les notifications sur téléphone.',
           'Quand un créateur utilise l’assistant IA, le sujet qu’il écrit est envoyé à Anthropic (Claude) pour rédiger le texte.',
-          'Le créateur dont tu achètes un contenu voit ton nom dans ses ventes. Il ne voit ni ton e-mail ni ton numéro.',
+          'Le créateur dont tu achètes un contenu voit ton nom, ce que tu as acheté chez lui et le montant payé, et peut exporter cette liste. Il ne voit ni ton e-mail ni ton numéro.',
+          'Si tu obtiens un certificat de réussite, ton nom, le titre de la formation et la date sont visibles par toute personne qui a le lien du certificat.',
         ],
       },
       {

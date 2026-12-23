@@ -50,6 +50,7 @@ Les ventes deviennent aussi retirables quand le créateur ouvre son wallet. En p
 - `docs/cloud-storage.md`
 - `docs/email-architecture.md`
 - `docs/ai-assistant.md`
+- `docs/courses-and-creator-tools.md`
 
 ## Variables importantes
 
